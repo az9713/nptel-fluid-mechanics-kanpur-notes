@@ -1,0 +1,1168 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark"><title>Plan: interactive animations for the fluid mechanics notes</title><style>body{margin:0;background:#0f172a;color:#cbd5e1;font:16px/1.6 system-ui,sans-serif}
+main{max-width:1100px;margin:auto;padding:2rem 1rem;overflow-wrap:anywhere}
+h1,h2,h3,strong{color:#e2e8f0}h1{line-height:1.25}h2{margin-top:2.5rem;border-bottom:1px solid #334155;padding-bottom:.3rem}h3{color:#fb923c}
+a{color:#2dd4bf}nav{background:#1e293b;border-radius:8px;padding:.5rem 1rem}nav ul{columns:2 16rem}
+code{background:#1e293b;color:#2dd4bf;padding:.1em .3em;border-radius:4px;font-size:.9em}
+.scroll{overflow-x:auto;margin:1rem 0}table{border-collapse:collapse;width:100%;font-size:.9rem;overflow-wrap:normal}
+th,td{border:1px solid #334155;padding:.45rem .6rem;text-align:left;vertical-align:top}th{background:#1e293b;color:#e2e8f0}
+@media print{body{background:#fff;color:#000}h1,h2,h3,strong,th,a,code{color:#000}th,code,nav{background:#eee}.scroll{overflow:visible}}</style></head><body><main>
+<h1>Plan: interactive animations for the NPTEL IIT Kanpur fluid mechanics notes</h1>
+<nav aria-label="Contents"><ul><li><a href="#1-result">1. Result</a></li><li><a href="#2-constraint-that-the-draft-did-not-include">2. Constraint that the draft did not include</a></li><li><a href="#3-changes-to-the-draft">3. Changes to the draft</a></li><li><a href="#4-files">4. Files</a></li><li><a href="#5-rules-for-every-figure">5. Rules for every figure</a></li><li><a href="#6-map">6. Map</a></li><li><a href="#6-1-details-of-each-animation">6.1 Details of each animation</a></li><li><a href="#7-checks">7. Checks</a></li><li><a href="#8-build-order">8. Build order</a></li><li><a href="#9-risks">9. Risks</a></li><li><a href="#10-what-was-not-checked">10. What was not checked</a></li></ul></nav>
+<p>Date: 2026-12-14. Source: <code>az9713/nptel-fluid-mechanics-kanpur-notes</code>, branch <code>main</code>, commit <code>726ee00</code>.
+Status: plan only. No animation is built.</p>
+<h2 id="1-result">1. Result</h2>
+<ul>
+<li>The plan has <strong>37 animations</strong>: 33 primary animations (one for each numbered lecture) and 4 extra animations.</li>
+<li>Each of the 17 chapters has at least one animation.</li>
+<li>Each primary animation sits in a section whose heading carries the tag of that lecture.</li>
+<li>The plan keeps 7 of the 8 draft topics. It replaces the eighth (pipe transition). Section 3 gives the reason.</li>
+<li>The plan does not edit the reviewed chapter text. A script inserts each figure when the page loads.</li>
+</ul>
+<h3 id="decisions-for-the-project-owner">Decisions for the project owner</h3>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Decision</th>
+<th>Recommendation</th>
+<th>Alternative</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>How do figures enter the chapters?</td>
+<td>A script inserts them at page load. The 17 accepted chapter bodies do not change.</td>
+<td>Write the figures into the bodies. This changes all 17 content digests. The scientific review of each chapter must then be repeated.</td>
+</tr>
+<tr>
+<td>2</td>
+<td>What represents pipe transition (draft item 8)?</td>
+<td>Show the computed laminar entrance flow.</td>
+<td>Add a schematic dye illustration at chapter 11 <code>#transition</code>, after a primary source is read.</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Is the cylinder wake computed live?</td>
+<td>Decide after the pilot gate in section 8.</td>
+<td>Play precomputed frames.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The build can start with the recommendations. Decision 1 is the only one that changes the architecture.</p>
+<h2 id="2-constraint-that-the-draft-did-not-include">2. Constraint that the draft did not include</h2>
+<p>Each chapter body sits between <code>and</code>.
+The page head holds the SHA-256 of that body in <code>&lt;meta name=&quot;book-content-sha256&quot;&gt;</code>.
+<code>original_body()</code> in <code>tools/build_book.py</code> raises an error when the body and the digest differ.
+The acceptance records (for example <code>completion.json</code> and <code>chapter-code-validation.json</code>) hold the same digests.</p>
+<p>Thus one added <code>&lt;canvas&gt;</code> in a body cancels the recorded acceptance of that chapter.</p>
+<p>A test on a scratch copy of chapter 3 gave these results, at 1280 px and 390 px, from <code>file://</code>:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Test</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The script inserts a figure. The script loads before MathJax.</td>
+<td>Pass. Two caption formulas were typeset. The body digest did not change. The page had no overflow and no script error.</td>
+</tr>
+<tr>
+<td>The same script loads after MathJax.</td>
+<td>Fail. No caption formula was typeset. Raw TeX was visible.</td>
+</tr>
+<tr>
+<td>The figure code is an ES module.</td>
+<td>Fail. The module did not load from <code>file://</code>.</td>
+</tr>
+<tr>
+<td>The figure code uses <code>fetch()</code>.</td>
+<td>Fail. The call failed from <code>file://</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Cost of the recommended method.</strong> A reader without JavaScript sees no animation. The existing static figures stay.
+The captions are also outside the reviewed body, so they need their own scientific review (section 7).</p>
+<h2 id="3-changes-to-the-draft">3. Changes to the draft</h2>
+<h3 id="topics">Topics</h3>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Draft item</th>
+<th>Result in this plan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1. Lagrangian and Eulerian, material derivative (ch 3)</td>
+<td>Kept: <strong>L05</strong>. It uses the nozzle that the chapter already computes.</td>
+</tr>
+<tr>
+<td>2. Streamlines, pathlines, streaklines (ch 3)</td>
+<td>Kept: <strong>X05</strong>. It uses the wind-shift example of the chapter.</td>
+</tr>
+<tr>
+<td>3. Reynolds transport theorem (ch 4)</td>
+<td>Kept: <strong>L07</strong>.</td>
+</tr>
+<tr>
+<td>4. Velocity gradient into strain and rotation (ch 3)</td>
+<td>Kept: <strong>L06</strong>.</td>
+</tr>
+<tr>
+<td>5. Cylinder flow with circulation (ch 15)</td>
+<td>Kept and split: <strong>L30</strong> (pressure, no circulation) and <strong>L31</strong> (circulation and lift). Chapter 14 gets its own two: <strong>L28</strong>, <strong>L29</strong>.</td>
+</tr>
+<tr>
+<td>6. Blasius layer and separation (ch 16)</td>
+<td>Kept and split: <strong>L32</strong> (exact similarity solution) and <strong>X32</strong> (separation, an assumed profile).</td>
+</tr>
+<tr>
+<td>7. Vorticity and Kelvin's theorem (ch 13)</td>
+<td>Kept and split: <strong>L26</strong> and <strong>X26</strong>.</td>
+</tr>
+<tr>
+<td>8. Laminar-to-turbulent pipe transition (ch 11)</td>
+<td>Replaced: <strong>L22</strong>, entrance flow.</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Reason for item 8.</strong> Chapter 11 <code>#transition</code> says that transition depends on disturbances.
+A dye line that becomes turbulent at one fixed Reynolds number contradicts that text.
+An honest simulation of transition is three-dimensional. It is not practical in a browser page.</p>
+<p>The draft covered chapters 3, 4, 11, 13, 14, 15 and 16. Chapters 1, 2, 5 to 10, 12 and 17 had no animation.</p>
+<h3 id="technology">Technology</h3>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Draft</th>
+<th>This plan</th>
+<th>Reason</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Canvas 2D, plain JavaScript</td>
+<td>Keep</td>
+<td>No change.</td>
+</tr>
+<tr>
+<td>D3 for plots and sliders</td>
+<td>Remove</td>
+<td>The plots need only axes, lines and points. The sliders are native <code>&lt;input type=&quot;range&quot;&gt;</code>. D3 is not bundled now.</td>
+</tr>
+<tr>
+<td>WebGL if needed</td>
+<td>Remove</td>
+<td>No animation in this plan needs it.</td>
+</tr>
+<tr>
+<td>Bundled offline MathJax</td>
+<td>Keep</td>
+<td>The figure scripts must load before it.</td>
+</tr>
+<tr>
+<td>No build step</td>
+<td>Keep, with one condition</td>
+<td>The repository already has a generator, <code>tools/build_book.py</code>. A hand edit to a chapter head is lost at the next run. Put the script tags in the generator.</td>
+</tr>
+<tr>
+<td>Match theme and print</td>
+<td>Keep</td>
+<td>Section 5 gives the rules.</td>
+</tr>
+<tr>
+<td>Exact solutions where they exist</td>
+<td>Keep, and label the others</td>
+<td>Each figure shows one evidence label.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="4-files">4. Files</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>File</th>
+<th>Change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>assets/viz/core.js</code></td>
+<td>New. It inserts the figures. It supplies the controls, axes, animation clock, theme colours and print frame.</td>
+</tr>
+<tr>
+<td><code>assets/viz/ch01.js</code> to <code>assets/viz/ch17.js</code></td>
+<td>New. One file for each chapter. A page loads only <code>core.js</code> and its own file.</td>
+</tr>
+<tr>
+<td><code>assets/book.css</code></td>
+<td>Add the <code>.viz</code> rules.</td>
+</tr>
+<tr>
+<td><code>tools/build_book.py</code>, <code>page()</code></td>
+<td>For chapter pages only, put two <code>&lt;script defer&gt;</code> tags before the MathJax tag: the chapter file first, then <code>core.js</code>.</td>
+</tr>
+<tr>
+<td><code>tools/build_book.py</code>, <code>install_assets()</code></td>
+<td>Add the new files to the <code>required</code> tuple.</td>
+</tr>
+<tr>
+<td><code>tools/check_viz.py</code></td>
+<td>New. One Playwright check (section 7).</td>
+</tr>
+<tr>
+<td><code>.github/workflows/publish.yml</code></td>
+<td>Add one step that runs <code>tools/check_viz.py</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Use classic scripts only. Do not use modules, <code>fetch()</code> or a CDN.</p>
+<p><code>core.js</code> inserts every figure immediately when it runs, not in a later callback. MathJax then finds the captions.
+Each chapter file registers its figures by section id, so it must load before <code>core.js</code>. <code>core.js</code> puts each figure at the end of that section, before the next <code>&lt;h2&gt;</code>.
+Do not insert an <code>&lt;h2&gt;</code>, because <code>&lt;h2&gt;</code> elements make the table of contents.
+Do not insert a <code>&lt;details&gt;</code> element, because the solutions button and the print check act on <code>&lt;details&gt;</code>.</p>
+<p><code>publication-validation.json</code> holds whole-file digests of the 17 chapter pages, <code>tools/build_book.py</code>, <code>assets/book.css</code> and <code>assets/book.js</code>. The build changes all of these except <code>book.js</code>, so that record becomes out of date. Make it again after publication. A digest search found no other JSON record that holds whole-file digests of the chapter pages. The review records hold body digests, which do not change.</p>
+<h2 id="5-rules-for-every-figure">5. Rules for every figure</h2>
+<ol>
+<li><strong>Start:</strong> the figure is paused and shows a useful first frame. The reader starts it with a Play button.</li>
+<li><strong>Controls:</strong> native buttons and sliders with visible labels. All controls work from the keyboard. Limit each figure to three controls where possible.</li>
+<li><strong>Values:</strong> show the live numbers as plain text below the canvas. Do not use MathJax for a number that changes.</li>
+<li><strong>Reduced motion:</strong> when the system requests reduced motion, use a step control in place of continuous motion.</li>
+<li><strong>Off screen:</strong> an <code>IntersectionObserver</code> stops the animation clock.</li>
+<li><strong>Theme:</strong> read <code>--bg</code>, <code>--panel</code>, <code>--ink</code>, <code>--muted</code>, <code>--line</code> and <code>--accent</code>. Draw again when <code>body.light</code> or <code>body.large-text</code> changes.</li>
+<li><strong>Colour:</strong> do not use colour as the only difference. Add a line style or a text label.</li>
+<li><strong>Print:</strong> before printing, draw one fixed light frame. Hide the controls.</li>
+<li><strong>Width:</strong> the measured figure width is 831 px in a 1280 px window and 278 px in a 390 px window. Design for 278 px first.</li>
+<li><strong>Layout:</strong> reserve the canvas height at insertion, so that the text does not move later.</li>
+<li><strong>Text:</strong> give each canvas a text description. State the question, the model and its limit in the caption.</li>
+</ol>
+<h3 id="evidence-labels">Evidence labels</h3>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Label</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Exact</td>
+<td>The picture evaluates a closed formula in the chapter. If the formula is not in the chapter, the caption cites its source.</td>
+</tr>
+<tr>
+<td>Computed</td>
+<td>A numerical method solves the stated equation. The caption gives the method and a checked error.</td>
+</tr>
+<tr>
+<td>Correlation</td>
+<td>The picture uses an empirical formula, such as Colebrook.</td>
+</tr>
+<tr>
+<td>Constructed</td>
+<td>The values or the profile are chosen for teaching. They are not data.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="6-map">6. Map</h2>
+<p>&quot;Tag&quot; is the lecture tag and timestamp in the section heading. A dash means that the heading has no tag.
+Effort: S is a formula and one drawing. M is several linked views or a small solver. L is a flow solver.</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Ch</th>
+<th>Tag</th>
+<th>Section</th>
+<th>Section heading</th>
+<th>Animation</th>
+<th>Equations</th>
+<th>Label</th>
+<th>Effort</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>L01</td>
+<td>1</td>
+<td>L1 19:37</td>
+<td><code>#cylinder</code></td>
+<td>Flow past a cylinder: the Reynolds number and what the flow does</td>
+<td>Wake of a cylinder at fixed Reynolds numbers</td>
+<td>1.1</td>
+<td>Computed</td>
+<td>L</td>
+</tr>
+<tr>
+<td>L02</td>
+<td>1</td>
+<td>L2 30:10</td>
+<td><code>#startup</code></td>
+<td>How fast the plate drags the fluid: a diffusion equation</td>
+<td>Momentum diffuses from a moving plate</td>
+<td>1.11, 1.12</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L03</td>
+<td>2</td>
+<td>L3 37:20</td>
+<td><code>#symmetry</code></td>
+<td>The stress tensor is symmetric</td>
+<td>Unequal shears spin a shrinking element</td>
+<td>2.7</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>X03</td>
+<td>2</td>
+<td>-</td>
+<td><code>#cauchy</code></td>
+<td>The traction on an arbitrary plane</td>
+<td>Traction on a rotating cut</td>
+<td>2.6</td>
+<td>Exact</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L04</td>
+<td>2</td>
+<td>L4 0:14</td>
+<td><code>#pascal</code></td>
+<td>Pressure in a fluid at rest is the same in all directions</td>
+<td>A shrinking wedge gives equal pressures</td>
+<td>2.8</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L05</td>
+<td>3</td>
+<td>L5 7:30</td>
+<td><code>#material-derivative</code></td>
+<td>The material derivative</td>
+<td>Two observers in a steady nozzle</td>
+<td>3.3, 3.4, 3.5</td>
+<td>Exact</td>
+<td>M</td>
+</tr>
+<tr>
+<td>X05</td>
+<td>3</td>
+<td>L5 44:30</td>
+<td><code>#wind-shift</code></td>
+<td>A flow in which the three lines differ</td>
+<td>Streamline, pathline and streakline</td>
+<td>3.17, 3.18</td>
+<td>Exact</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L06</td>
+<td>3</td>
+<td>L6B 0:17</td>
+<td><code>#split</code></td>
+<td>The velocity gradient splits into a strain rate and a rotation</td>
+<td>Total motion, strain only, rotation only</td>
+<td>3.32 to 3.38</td>
+<td>Exact</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L07</td>
+<td>4</td>
+<td>L7 15:46</td>
+<td><code>#ports</code></td>
+<td>The accumulation balance for a control volume with ports</td>
+<td>System and control volume</td>
+<td>4.3, 4.4, 4.5</td>
+<td>Exact</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L08</td>
+<td>4</td>
+<td>L8B 14:50</td>
+<td><code>#special</code></td>
+<td>Steady, incompressible and divergence-free flow</td>
+<td>Steady, incompressible and uniform are different</td>
+<td>4.17, 4.18</td>
+<td>Exact</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L09</td>
+<td>5</td>
+<td>L9 18:42</td>
+<td><code>#vane</code></td>
+<td>A jet turned through 60 degrees</td>
+<td>Momentum vectors of a turned jet</td>
+<td>5.7, 5.8</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L10</td>
+<td>5</td>
+<td>L10 3:13</td>
+<td><code>#element</code></td>
+<td>Differential momentum from opposing face stresses</td>
+<td>Stress differences accelerate an element</td>
+<td>5.11, 5.12</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L11</td>
+<td>6</td>
+<td>L11 30:51</td>
+<td><code>#cylindrical-momentum</code></td>
+<td>Turning basis vectors, material acceleration and viscous force</td>
+<td>Turning basis vectors</td>
+<td>6.13 to 6.18</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L12</td>
+<td>6</td>
+<td>L12 18:52</td>
+<td><code>#flat-interface</code></td>
+<td>The flat-interface reduction and a two-layer check</td>
+<td>Two liquids, one shear stress</td>
+<td>6.25, 6.26, 6.27</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L13</td>
+<td>7</td>
+<td>L13 23:48</td>
+<td><code>#combined</code></td>
+<td>Combined flow: favourable and adverse pressure gradients</td>
+<td>Plate motion and pressure gradient together</td>
+<td>none tagged</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L14</td>
+<td>7</td>
+<td>L14 36:10</td>
+<td><code>#pipe-flow-rate</code></td>
+<td>Mean velocity, flow rate and the fourth-power law</td>
+<td>Dye front and the fourth-power law</td>
+<td>7.21, 7.22</td>
+<td>Exact</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L15</td>
+<td>8</td>
+<td>L15 36:32</td>
+<td><code>#enthalpy</code></td>
+<td>Pressure work and the appearance of enthalpy</td>
+<td>Flow work becomes part of enthalpy</td>
+<td>8.6, 8.7</td>
+<td>Exact</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L16</td>
+<td>8</td>
+<td>L16 8:07</td>
+<td><code>#profiles</code></td>
+<td>What a mean speed misses</td>
+<td>Equal mean speed, different kinetic energy</td>
+<td>8.11, 8.12</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L17</td>
+<td>8</td>
+<td>L17 0:29</td>
+<td><code>#fan</code></td>
+<td>A ducted fan: power, speed and suction</td>
+<td>Fan power, speed and suction</td>
+<td>8.18</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L18</td>
+<td>9</td>
+<td>L18A 15:13</td>
+<td><code>#venturi</code></td>
+<td>The Venturi meter: turning pressure into flow</td>
+<td>Pressure head changes to velocity head</td>
+<td>9.9</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L19</td>
+<td>10</td>
+<td>L19 13:16</td>
+<td><code>#repeating</code></td>
+<td>Constructing groups and choosing their normalization</td>
+<td>Choose exponents until the units cancel</td>
+<td>10.5</td>
+<td>Constructed</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L20</td>
+<td>10</td>
+<td>L20 35:43</td>
+<td><code>#similarity</code></td>
+<td>Geometric, kinematic and dynamic similarity</td>
+<td>Two vortex flows at two sizes</td>
+<td>10.11</td>
+<td>Exact (outside source)</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L21</td>
+<td>10</td>
+<td>L21B 16:45</td>
+<td><code>#incomplete</code></td>
+<td>Incomplete similarity and the evidence needed for extrapolation</td>
+<td>Two fits agree in the test range only</td>
+<td>10.19</td>
+<td>Constructed</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L22</td>
+<td>11</td>
+<td>L22 12:24</td>
+<td><code>#entrance</code></td>
+<td>Entrance length is part of the model</td>
+<td>A flat profile becomes a parabola</td>
+<td>11.2, 11.3</td>
+<td>Computed</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L23</td>
+<td>11</td>
+<td>L23B 0:13</td>
+<td><code>#reservoirs</code></td>
+<td>The two-reservoir calculation</td>
+<td>Energy line and hydraulic grade line</td>
+<td>11.12</td>
+<td>Correlation</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L24</td>
+<td>12</td>
+<td>L24 29:42</td>
+<td><code>#sphere-field</code></td>
+<td>The sphere field: coordinates, construction and checks</td>
+<td>Stokes flow in two reference frames</td>
+<td>12.6</td>
+<td>Exact</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L25</td>
+<td>12</td>
+<td>L25 16:23</td>
+<td><code>#inner-outer</code></td>
+<td>A thin layer reconciles the wall with the outer flow</td>
+<td>The same layer at two scales</td>
+<td>none tagged</td>
+<td>Computed</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L26</td>
+<td>13</td>
+<td>L26 6:08</td>
+<td><code>#rotation</code></td>
+<td>Local rotation is different from streamline curvature</td>
+<td>Small crosses in curved and straight flow</td>
+<td>13.3, 13.4</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>X26</td>
+<td>13</td>
+<td>L26 38:40</td>
+<td><code>#kelvin</code></td>
+<td>Why initially irrotational fluid can stay irrotational</td>
+<td>Circulation on a moving material loop</td>
+<td>13.7</td>
+<td>Computed</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L27</td>
+<td>13</td>
+<td>L27 24:41</td>
+<td><code>#orthogonality</code></td>
+<td>Orthogonal level curves and a consistent complex convention</td>
+<td>A square grid maps to a corner flow</td>
+<td>13.19, 13.20</td>
+<td>Exact</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L28</td>
+<td>14</td>
+<td>L28 45:15</td>
+<td><code>#vortex</code></td>
+<td>A free vortex and circulation around a hole</td>
+<td>Move a loop around a singular point</td>
+<td>14.9</td>
+<td>Exact</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L29</td>
+<td>14</td>
+<td>L29 28:06</td>
+<td><code>#doublet-limit</code></td>
+<td>The source–sink limit at fixed moment</td>
+<td>A source and a sink approach each other</td>
+<td>14.16, 14.17, 14.18</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L30</td>
+<td>15</td>
+<td>L30A 24:19</td>
+<td><code>#pressure</code></td>
+<td>Surface pressure and the favourable and adverse gradients</td>
+<td>Pressure on an ideal cylinder</td>
+<td>15.4, 15.5</td>
+<td>Exact</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L31</td>
+<td>15</td>
+<td>L31 13:46</td>
+<td><code>#stagnation</code></td>
+<td>Stagnation points merge and then move off the surface</td>
+<td>Circulation moves the stagnation points</td>
+<td>15.10, 15.11</td>
+<td>Exact</td>
+<td>M</td>
+</tr>
+<tr>
+<td>L32</td>
+<td>16</td>
+<td>L32A 36:58</td>
+<td><code>#similarity</code></td>
+<td>A flat plate: derive the similarity problem</td>
+<td>Blasius profiles fall on one curve</td>
+<td>16.6, 16.7</td>
+<td>Computed</td>
+<td>M</td>
+</tr>
+<tr>
+<td>X32</td>
+<td>16</td>
+<td>L32B 13:49</td>
+<td><code>#separation</code></td>
+<td>Adverse pressure gradients and the onset of reverse flow</td>
+<td>Wall slope reaches zero, then reverses</td>
+<td>16.15</td>
+<td>Constructed</td>
+<td>S</td>
+</tr>
+<tr>
+<td>L33</td>
+<td>17</td>
+<td>L33 51:13</td>
+<td><code>#trajectory</code></td>
+<td>Force histories, flight time, and the required deflection</td>
+<td>Force history sets the late swing</td>
+<td>17.6, 17.7</td>
+<td>Constructed</td>
+<td>S</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="coverage">Coverage</h3>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Chapter</th>
+<th>IDs</th>
+<th>Chapter</th>
+<th>IDs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>L01, L02</td>
+<td>10</td>
+<td>L19, L20, L21</td>
+</tr>
+<tr>
+<td>2</td>
+<td>L03, X03, L04</td>
+<td>11</td>
+<td>L22, L23</td>
+</tr>
+<tr>
+<td>3</td>
+<td>L05, X05, L06</td>
+<td>12</td>
+<td>L24, L25</td>
+</tr>
+<tr>
+<td>4</td>
+<td>L07, L08</td>
+<td>13</td>
+<td>L26, X26, L27</td>
+</tr>
+<tr>
+<td>5</td>
+<td>L09, L10</td>
+<td>14</td>
+<td>L28, L29</td>
+</tr>
+<tr>
+<td>6</td>
+<td>L11, L12</td>
+<td>15</td>
+<td>L30, L31</td>
+</tr>
+<tr>
+<td>7</td>
+<td>L13, L14</td>
+<td>16</td>
+<td>L32, X32</td>
+</tr>
+<tr>
+<td>8</td>
+<td>L15, L16, L17</td>
+<td>17</td>
+<td>L33</td>
+</tr>
+<tr>
+<td>9</td>
+<td>L18</td>
+<td></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>Seven lectures have two recordings: 6, 8, 18, 21, 23, 30 and 32. The map gives each of these lectures an animation.
+For six of them, only one recording has an animation. Recordings 6A, 8A, 18B, 21A, 23A and 30B have none. Lecture 32 has an animation in both recordings.</p>
+<h2 id="6-1-details-of-each-animation">6.1 Details of each animation</h2>
+<p>&quot;Check&quot; is a number that the figure must show. A chapter number comes from the notes. &quot;Derived&quot; means that this plan calculated the number from the chapter equations.</p>
+<h3 id="chapter-1">Chapter 1</h3>
+<p><strong>L01 Wake of a cylinder.</strong></p>
+<ul>
+<li>Moves: dye and vorticity behind a cylinder.</li>
+<li>Controls: fixed buttons for Re 20, 26, 60 and 100. The lecture slides include Re 26. Do not use a value in the range 40 to 47, because the chapter gives the change only as &quot;about 40 to 47&quot;.</li>
+<li>Check: the wake is steady at Re 20 and Re 26, and periodic at Re 60 and Re 100.</li>
+<li>Limit: label it as a coarse two-dimensional solution in a small domain. Do not simulate Re 2000 or Re 10,000, which the lecture slides show.</li>
+</ul>
+<p><strong>L02 Plate start-up.</strong></p>
+<ul>
+<li>Moves: the velocity profile spreads from the moving plate to the fixed plate.</li>
+<li>Controls: time; water or air; gap.</li>
+<li>Check: the mid-plane speed reaches 99% of its steady value at dimensionless time 0.4911. For a 1 mm gap this is 0.573 s in water and 0.0313 s in air.</li>
+</ul>
+<h3 id="chapter-2">Chapter 2</h3>
+<p><strong>L03 Symmetric stress.</strong></p>
+<ul>
+<li>Moves: a square element turns because <code>T_xy</code> and <code>T_yx</code> differ. The element then shrinks.</li>
+<li>Controls: side length; stress difference.</li>
+<li>Check: for water and a difference of 10⁻³ Pa, the angular acceleration is 6.0 rad/s² at 1 mm, 602 rad/s² at 0.1 mm and 6.0×10⁴ rad/s² at 10 µm.</li>
+<li>Point: only a zero difference keeps the acceleration bounded.</li>
+</ul>
+<p><strong>X03 Traction on a cut.</strong></p>
+<ul>
+<li>Moves: a cut plane turns. The traction arrow divides into a normal part and a shear part. A point moves on the Mohr circle.</li>
+<li>Controls: cut angle; stress components.</li>
+<li>Check: the preset <code>n = (1,2,2)/3</code> gives t = (−20, −36.67, −60) Pa, normal stress −71.11 Pa and shear 16.96 Pa.</li>
+<li>Limit: the moving view uses a two-dimensional stress state. The preset uses the three-dimensional chapter tensor.</li>
+</ul>
+<p><strong>L04 Pressure in all directions.</strong></p>
+<ul>
+<li>Moves: a wedge of fluid shrinks. The weight term becomes small against the pressure terms.</li>
+<li>Controls: wedge angle; size.</li>
+<li>Check (derived, ρ = 1000 kg/m³, g = 9.81 m/s²): the vertical pressure difference is 4905 Pa at 1 m and 4.905 Pa at 1 mm.</li>
+</ul>
+<h3 id="chapter-3">Chapter 3</h3>
+<p><strong>L05 Material derivative.</strong></p>
+<ul>
+<li>Moves: a fluid element goes through the nozzle. One gauge is fixed in space. One gauge moves with the element.</li>
+<li>Controls: time; gauge position.</li>
+<li>Check: speed goes from 0.995 to 15.915 m/s in 13.19 ms. The exit acceleration is 50661 m/s². The fixed gauge reads a zero time derivative.</li>
+</ul>
+<p><strong>X05 Three flow lines.</strong></p>
+<ul>
+<li>Moves: smoke puffs leave one point. The wind direction then changes.</li>
+<li>Controls: time; three line switches.</li>
+<li>Check: at t = 10 s the first puff is at (8.54, 3.54). The pathline bends at (5, 0). The streakline bends at (3.54, 3.54).</li>
+</ul>
+<p><strong>L06 Strain and rotation.</strong></p>
+<ul>
+<li>Moves: three copies of one element. They show the total motion, strain only and rotation only.</li>
+<li>Controls: the velocity-gradient components; time.</li>
+<li>Check: for shear 0.1 s⁻¹ during 10 s, the side edge goes to (1, 1) with length √2. The area stays 1. The rotation rate is −0.05 s⁻¹ and the vorticity is −0.10 s⁻¹.</li>
+<li>Limit: the rates add. The finite motions do not combine in the same simple way. The caption must say this.</li>
+</ul>
+<h3 id="chapter-4">Chapter 4</h3>
+<p><strong>L07 Transport theorem.</strong></p>
+<ul>
+<li>Moves: a system leaves a fixed control volume during Δt. The inlet and outlet slabs have length VΔt.</li>
+<li>Controls: Δt; inlet and outlet speeds.</li>
+<li>Check: the storage and flux columns balance as Δt goes to zero. With the tank values, the level rises at 9.12×10⁻⁴ m/s.</li>
+</ul>
+<p><strong>L08 Three different properties.</strong></p>
+<ul>
+<li>Moves: particles coloured by density in the three example fields of the chapter.</li>
+<li>Controls: example; time.</li>
+<li>Check: the steady field has divergence 0.4 s⁻¹ and Dρ/Dt = −0.300 kg/(m³·s) at x = 3 m. The moving front has densities 850 and 998 kg/m³. The air tank has divergence −3.55×10⁻³ s⁻¹ at the start.</li>
+</ul>
+<h3 id="chapter-5">Chapter 5</h3>
+<p><strong>L09 Turned jet.</strong></p>
+<ul>
+<li>Moves: the inlet and outlet momentum arrows form a triangle. The third side gives the force.</li>
+<li>Controls: angle; speed; jet diameter.</li>
+<li>Check: at 60°, 10 m/s and 1 cm, the force is (−3.927, +6.802) N with magnitude 7.854 N.</li>
+</ul>
+<p><strong>L10 Force on an element.</strong></p>
+<ul>
+<li>Moves: face-force arrows change as the stress field changes. The element accelerates.</li>
+<li>Controls: uniform stress; stress gradient.</li>
+<li>Check: a uniform stress of any size gives zero net force. Only the gradient changes the acceleration.</li>
+</ul>
+<h3 id="chapter-6">Chapter 6</h3>
+<p><strong>L11 Turning basis vectors.</strong></p>
+<ul>
+<li>Moves: a particle goes around a circle. The radial and tangential unit vectors turn with it.</li>
+<li>Controls: angular speed; radius; angle step.</li>
+<li>Check: for 10 rad/s and 0.1 m, the radial acceleration is −10 m/s² while the tangential speed stays constant.</li>
+</ul>
+<p><strong>L12 Two liquid layers.</strong></p>
+<ul>
+<li>Moves: particles in two sheared liquids. The velocity slope changes at the interface.</li>
+<li>Controls: the two viscosities; the interface position.</li>
+<li>Check: the stress is 0.857143 Pa in both layers. The interface speed is 0.042857 m/s. The slopes are 42.857 and 8.571 s⁻¹.</li>
+</ul>
+<h3 id="chapter-7">Chapter 7</h3>
+<p><strong>L13 Combined plate flow.</strong></p>
+<ul>
+<li>Moves: a line of particles changes shape between the plates.</li>
+<li>Controls: the dimensionless pressure parameter Π.</li>
+<li>Check: at Π = 0.5 the maximum speed is 1.125U at η = 0.5. Reverse flow starts below Π = −1/4. The net flow is zero at Π = −0.75.</li>
+</ul>
+<p><strong>L14 Pipe flow.</strong></p>
+<ul>
+<li>Moves: a flat dye disk becomes a paraboloid. Four containers fill at different rates.</li>
+<li>Controls: diameter 1, 2, 4 or 8 mm.</li>
+<li>Check: the formula gives 0.0017, 0.028, 0.44 and 7.1 L/min. The Reynolds numbers are 43, 342, 2735 and 21878.</li>
+<li>Limit: show a warning when the laminar formula is not valid. For 8 mm the chapter gives 2.0 L/min from a measured friction law, not 7.1 L/min.</li>
+</ul>
+<h3 id="chapter-8">Chapter 8</h3>
+<p><strong>L15 Enthalpy.</strong></p>
+<ul>
+<li>Moves: a slug of fluid pushes through a boundary. Its flow work goes into an energy table.</li>
+<li>Controls: use internal energy or enthalpy; pressure.</li>
+<li>Check: shaft 3.507 kW, heat 0.200 kW, mechanical 3.007 kW and remainder 0.700 kW. If flow work is counted twice, the error is 1000 W.</li>
+</ul>
+<p><strong>L16 Kinetic-energy factor.</strong></p>
+<ul>
+<li>Moves: three curves show v, v² and v³ across a pipe.</li>
+<li>Controls: profile exponent n.</li>
+<li>Check: α = 2 at n = 2. Derived: α = 1.3207 at n = 7 and 1.0464 at n = 50.</li>
+</ul>
+<p><strong>L17 Ducted fan.</strong></p>
+<ul>
+<li>Moves: air moves through the duct. Gauges show speed and suction.</li>
+<li>Controls: fan power.</li>
+<li>Check: 500 W gives 18.8207 m/s and −265.665 Pa. Power eight times larger gives speed two times larger.</li>
+</ul>
+<h3 id="chapter-9">Chapter 9</h3>
+<p><strong>L18 Venturi meter.</strong></p>
+<ul>
+<li>Moves: particles speed up in the throat. Bars show pressure head and velocity head with a constant total.</li>
+<li>Controls: throat diameter; flow rate.</li>
+<li>Check: for diameters 0.100 m and 0.050 m and a difference of 15000 Pa, the head falls by 1.52905 m.</li>
+<li>Limit: the model has no loss. Say that a real diffuser does not recover all of the pressure.</li>
+</ul>
+<h3 id="chapter-10">Chapter 10</h3>
+<p><strong>L19 Dimensionless groups.</strong></p>
+<ul>
+<li>Moves: three unit bars (mass, length, time) go to zero. Scattered points move to one curve.</li>
+<li>Controls: three exponents.</li>
+<li>Check: the units cancel at (−1, −2, −2) and at (−1, −1, −1) for the two groups.</li>
+<li>Limit: the points are synthetic. Show the word &quot;synthetic&quot; in the plot.</li>
+</ul>
+<p><strong>L20 Dynamic similarity.</strong></p>
+<ul>
+<li>Moves: tracers in two decaying vortex arrays of different size. The flow is the exact Taylor–Green solution.</li>
+<li>Controls: length ratio; speed ratio; viscosity ratio.</li>
+<li>Check: the tracers match at equal dimensionless time only when the Reynolds numbers match. The time ratio is λ_L/λ_U.</li>
+<li>Limit: the Taylor–Green example is not in the notes. It needs scientific review.</li>
+</ul>
+<p><strong>L21 Extrapolation.</strong></p>
+<ul>
+<li>Moves: two curves agree in the model range. They separate outside it.</li>
+<li>Controls: cubic coefficient; prototype Reynolds number.</li>
+<li>Check: the two predictions are 0.020800 and 0.036885.</li>
+<li>Limit: the curves are synthetic.</li>
+</ul>
+<h3 id="chapter-11">Chapter 11</h3>
+<p><strong>L22 Entrance flow.</strong></p>
+<ul>
+<li>Moves: the velocity profile develops along the pipe.</li>
+<li>Controls: position; Reynolds number.</li>
+<li>Check: the spike gave entrance length / (D·Re) = 0.05601. The large-Re limit of the chapter formula is 0.055935. The difference is about 0.13%. The spike used 200 radial cells and took 0.17 s in Python.</li>
+<li>Limit: the method ignores axial diffusion. It is not valid at low Reynolds number.</li>
+</ul>
+<p><strong>L23 Two reservoirs.</strong></p>
+<ul>
+<li>Moves: the energy line and the hydraulic grade line change as a valve closes.</li>
+<li>Controls: valve loss; roughness.</li>
+<li>Check: V = 2.330632 m/s, Q = 4.576185 L/s, Re = 136032 and f = 0.0271428. Pipe loss 30.0582 m plus local loss 4.9418 m equals 35 m.</li>
+</ul>
+<h3 id="chapter-12">Chapter 12</h3>
+<p><strong>L24 Stokes sphere.</strong></p>
+<ul>
+<li>Moves: particles pass a sphere. A switch changes between the sphere frame and the laboratory frame.</li>
+<li>Controls: frame; pressure or shear view.</li>
+<li>Check: the settling speed is 0.08175 mm/s. The drag is 1/3 pressure and 2/3 shear.</li>
+</ul>
+<p><strong>L25 Inner and outer scale.</strong></p>
+<ul>
+<li>Moves: the layer becomes thin on the outer scale. It stays the same on the stretched scale.</li>
+<li>Controls: Reynolds number.</li>
+<li>Check (derived): the scale ratio Re^(−1/2) is 0.0316 at Re = 1000.</li>
+<li>Limit: the profile comes from the Blasius table of L32. The caption must refer to chapter 16.</li>
+</ul>
+<h3 id="chapter-13">Chapter 13</h3>
+<p><strong>L26 Local rotation.</strong></p>
+<ul>
+<li>Moves: small crosses move in a forced vortex, a free vortex and a shear flow.</li>
+<li>Controls: flow type; start radius.</li>
+<li>Check: in the free vortex the cross goes around the centre but has zero mean rotation. In the straight shear flow the cross turns.</li>
+</ul>
+<p><strong>X26 Kelvin's theorem.</strong></p>
+<ul>
+<li>Moves: a loop of marked fluid changes shape. A meter shows its circulation.</li>
+<li>Controls: ideal flow or viscous vortex; time.</li>
+<li>Check: in the ideal free vortex the circulation stays 2π for a loop around the centre, with c = 1. In the viscous vortex it decreases.</li>
+<li>Limit: the viscous comparison (Lamb–Oseen) is not in the notes. It needs scientific review.</li>
+</ul>
+<p><strong>L27 Orthogonal curves.</strong></p>
+<ul>
+<li>Moves: a square grid changes to the streamlines and potential lines of a corner flow.</li>
+<li>Controls: map progress; position of one grid crossing.</li>
+<li>Check: with a = 0.50, the slopes at (1, 0.50) are −0.50 and 2. Their product is −1. The flux is 1.00 m²/s.</li>
+<li>Limit: the right angle is lost at the corner, because the derivative is zero there.</li>
+</ul>
+<h3 id="chapter-14">Chapter 14</h3>
+<p><strong>L28 Vortex and source.</strong></p>
+<ul>
+<li>Moves: the reader drags a loop. Two meters show flux and circulation.</li>
+<li>Controls: source or vortex; loop position; loop size.</li>
+<li>Check: with unit strength, the applicable meter shows 2π when the loop encloses the point. It shows 0 when the loop does not.</li>
+</ul>
+<p><strong>L29 Doublet limit.</strong></p>
+<ul>
+<li>Moves: a source and a sink approach each other. The streamlines change to circles.</li>
+<li>Controls: distance; fixed moment or fixed strength.</li>
+<li>Check: at (2, 1) the successive errors are 0.032615, 0.008038, 0.002002 and 0.000500. Each halving of the distance divides the error by about 4. With fixed strength, the flow goes to zero.</li>
+</ul>
+<h3 id="chapter-15">Chapter 15</h3>
+<p><strong>L30 Surface pressure.</strong></p>
+<ul>
+<li>Moves: a fluid parcel follows the surface. A marker moves on the pressure curve.</li>
+<li>Controls: surface angle.</li>
+<li>Check: Cp = 1 at the stagnation points, −3 at the shoulders and 0 at 30°. The total drag is zero.</li>
+<li>Limit: refer to <code>#real-flow</code> for the separated flow of a real fluid.</li>
+</ul>
+<p><strong>L31 Circulation.</strong></p>
+<ul>
+<li>Moves: streamlines change as the circulation increases. The stagnation points meet and leave the surface.</li>
+<li>Controls: circulation parameter β.</li>
+<li>Check: at β = 0.5 the points are at 30° and 150°. At β = 1.5 the outer point is at 2.618R. The chapter's lift example gives −75.40 N/m.</li>
+</ul>
+<h3 id="chapter-16">Chapter 16</h3>
+<p><strong>L32 Blasius similarity.</strong></p>
+<ul>
+<li>Moves: profiles at several positions stretch until they lie on one curve.</li>
+<li>Controls: position; stretch amount.</li>
+<li>Check: F''(0) = 0.332057, A = 1.72079 and B = 0.664115.</li>
+</ul>
+<p><strong>X32 Separation.</strong></p>
+<ul>
+<li>Moves: the near-wall profile changes from forward flow to reverse flow.</li>
+<li>Controls: pressure-gradient parameter Λ.</li>
+<li>Check (derived): the wall slope is 2 + Λ/6. It is zero at Λ = −12.</li>
+<li>Limit: this is an assumed quartic profile (Pohlhausen). It is not a solution of the flow after separation, and it is not in the notes. It needs scientific review.</li>
+</ul>
+<h3 id="chapter-17">Chapter 17</h3>
+<p><strong>L33 Ball swing.</strong></p>
+<ul>
+<li>Moves: a ball flies while the side force changes with time. Balls with constant, reversed and cosine force histories fly together, as in Figure 17.2.</li>
+<li>Controls: force history; force size.</li>
+<li>Check: a constant force of 0.260 N during 0.600 s gives 0.30 m. The force coefficient is 0.1216. The cosine history gives 4/π² × 0.30 = 0.12159 m, with zero final lateral velocity. The coefficient 0.1216 and the distance 0.12159 m are different quantities.</li>
+</ul>
+<h2 id="7-checks">7. Checks</h2>
+<p><code>tools/check_viz.py</code> opens all 17 chapters from <code>file://</code>, with network access off, at 1280 px and 390 px. It must confirm these items:</p>
+<ol>
+<li>Each of the 37 figures is in its planned section.</li>
+<li>Each body digest is unchanged.</li>
+<li>Each &quot;Check&quot; number in section 6.1 appears in the figure values, with a stated tolerance.</li>
+<li>The page has no raw TeX, no horizontal overflow and no script error.</li>
+<li>Each figure is paused at load. Play, pause and reset work from the keyboard.</li>
+<li>The theme button changes the canvas colours.</li>
+<li>Reduced motion stops continuous motion. Print output contains the fixed frame.</li>
+</ol>
+<p>Run the existing checks also: <code>tools/validate_books.py</code>, <code>tools/check_chapter_code.py</code> and <code>.github/scripts/check_math_layout.py</code>.
+<code>validate_books.py --browser</code> writes <code>reader-validation.json</code> and the preview images again. Examine those changes before a commit.</p>
+<p><code>WORKFLOW.md</code> requires independent scientific review of new content. Review every caption. Give special attention to L20, X26 and X32, because their examples are not in the notes.</p>
+<h2 id="8-build-order">8. Build order</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>Work</th>
+<th>Condition to continue</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0. Prepare</td>
+<td>Make a branch. Correct the line-ending problem (section 9). Run the existing checks.</td>
+<td>The existing checks pass before any change.</td>
+</tr>
+<tr>
+<td>1. Pilot</td>
+<td><code>core.js</code>, the generator change, <code>check_viz.py</code>, L31 and L02. Make a prototype of the L01 solver.</td>
+<td>L31 and L02 pass all checks. The project owner accepts the appearance. The L01 decision is made.</td>
+</tr>
+<tr>
+<td>2. Abstract concepts</td>
+<td>L03, X03, L05, X05, L06, L07, L08, L20, L26, X26, L27, L28, L29, L32, X32</td>
+<td>All checks pass. Scientific review passes.</td>
+</tr>
+<tr>
+<td>3. Other lectures</td>
+<td>L04, L09 to L19, L21 to L25, L30, L33</td>
+<td>The same.</td>
+</tr>
+<tr>
+<td>4. Wake</td>
+<td>L01 in its selected form</td>
+<td>The same.</td>
+</tr>
+<tr>
+<td>5. Publication</td>
+<td>The project owner merges. Then make the publication record again.</td>
+<td>The public pages pass the same checks.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Phase 2 comes before phase 3 because you asked for the abstract concepts first.</p>
+<h3 id="pilot-gate-for-l01">Pilot gate for L01</h3>
+<p>A test solver (lattice Boltzmann, 320×160 cells, cylinder 16 cells wide, Node 22) gave these results:</p>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Re</th>
+<th>Wake</th>
+<th>Eddy length / D</th>
+<th>Shedding number (St)</th>
+<th>Time per step</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>20</td>
+<td>Steady</td>
+<td>0.88</td>
+<td>-</td>
+<td>6.44 ms</td>
+</tr>
+<tr>
+<td>40</td>
+<td>Almost steady (amplitude 3.1×10⁻³)</td>
+<td>2.19</td>
+<td>-</td>
+<td>8.42 ms</td>
+</tr>
+<tr>
+<td>60</td>
+<td>Periodic</td>
+<td>not applicable</td>
+<td>0.1517</td>
+<td>8.17 ms</td>
+</tr>
+<tr>
+<td>100</td>
+<td>Periodic</td>
+<td>not applicable</td>
+<td>0.1778</td>
+<td>8.14 ms</td>
+</tr>
+</tbody>
+</table></div>
+<p>The test did not include Re 26. The prototype must show that Re 26 becomes steady. I stopped the Re 150 run before it finished. These values are not compared with a published source. Find a primary source before you use St as a check.</p>
+<p>Each run had 24,000 steps. At about 8 ms per step, that is more than 3 minutes. The test did not measure how many steps the wake needs to become periodic.</p>
+<p>Use live computation only if the prototype meets both limits on your PC:</p>
+<ul>
+<li>The reader sees a developed wake less than 5 s after Play.</li>
+<li>The page keeps at least 30 frames per second.</li>
+</ul>
+<p>If the prototype fails, play precomputed frames from the same solver. Store the frames in a classic script, because <code>fetch()</code> fails from <code>file://</code>. Limit them to 2 MB. These three limits are proposals. They are not measurements.</p>
+<h2 id="9-risks">9. Risks</h2>
+<div class="scroll" tabindex="0"><table>
+<thead>
+<tr>
+<th>Risk</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A push to <code>main</code> publishes the site. The workflow publishes every committed file.</td>
+<td>Build on a branch. This plan also goes on the public site when it is merged to <code>main</code>.</td>
+</tr>
+<tr>
+<td>Git shows <code>assets/book.css</code> and <code>chapter-02-the-stress-tensor-and-fluid-statics.meta.json</code> as modified immediately after the clone. The only difference is line endings.</td>
+<td>Do not use <code>git add -A</code>. Correct the line endings in a separate commit, because the build also changes <code>book.css</code>.</td>
+</tr>
+<tr>
+<td>A future chapter edit changes a section id. The figure then has no location.</td>
+<td><code>check_viz.py</code> fails when a planned section is missing.</td>
+</tr>
+<tr>
+<td>A reader accepts a constructed picture as data.</td>
+<td>Show the evidence label on the figure, not only in the caption.</td>
+</tr>
+<tr>
+<td>Too many animations on a page slow the reader.</td>
+<td>Only visible figures run. No chapter has more than three.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="10-what-was-not-checked">10. What was not checked</h2>
+<ul>
+<li>The repository's own validators and CI checks were not run.</li>
+<li>The insertion test used chapter 3 only. The other 16 chapters were not tested.</li>
+<li>The D3 file size and the Web Worker behaviour from <code>file://</code> were not measured.</li>
+<li>No effort value is a time estimate.</li>
+</ul>
+</main></body></html>
