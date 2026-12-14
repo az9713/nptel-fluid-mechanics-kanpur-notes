@@ -102,8 +102,9 @@ def check_numbers(fid, numbers):
 
 
 def text_problems(texts, width, height):
-    """Text that is too small, cut off, or on top of other text."""
+    """Text that is too small, has raw TeX, is cut off, or is on top of other text."""
     problems = {f'text {x["s"]!r} is {x["px"]} px' for x in texts if x['px'] < 12}
+    problems |= {f'text {x["s"]!r} has raw TeX' for x in texts if re.search(r'[\\$]', x['s'])}
     clear = [x for x in texts if x['alpha'] > 0.5 and x['s'].strip()]
     problems |= {f'text {x["s"]!r} is cut off' for x in clear if x['l'] < 0 or x['t'] < 0 or x['r'] > width or x['b'] > height}
     for a, b in itertools.combinations(clear, 2):
