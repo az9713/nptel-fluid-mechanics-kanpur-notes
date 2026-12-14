@@ -46,7 +46,7 @@ def plain(text):
     return html.unescape(re.sub('<[^>]+>', '', text)).strip()
 
 
-def page(title, content, course, chapter=False, previous=None, following=None, math=True, content_guard=False):
+def page(title, content, course, chapter=False, previous=None, following=None, math=True, content_guard=False, films=''):
     course_label = course['course']
     nav = [('index.html', 'Lectures'), ('source-map.html', 'Source map'),
            ('references.html', 'References'), ('numerical-lab.html', 'Numerical lab')]
@@ -67,7 +67,7 @@ def page(title, content, course, chapter=False, previous=None, following=None, m
     return f'''<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark light">{checksum}<title>{esc(title)} · {esc(course_label)}</title>
-<link rel="stylesheet" href="assets/book.css">{math_scripts}<script defer src="assets/book.js"></script></head>
+<link rel="stylesheet" href="assets/book.css">{films}{math_scripts}<script defer src="assets/book.js"></script></head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header class="site-header"><a class="brand" href="index.html">{esc(course_label)} · {esc(course['term'])}</a><nav class="course-nav" aria-label="Book">{links}</nav></header>
 <div class="layout{'' if chapter else ' no-toc'}">{toc}<main id="main">
@@ -85,10 +85,19 @@ def safe_url(url):
     return isinstance(url, str) and url.startswith(('https://', 'http://'))
 
 
+def film_scripts(repo, chapter):
+    """Load the films before MathJax, so that it typesets their captions."""
+    name = f'assets/films/ch{chapter.name[8:10]}.js'
+    if not (repo / name).is_file():
+        return ''
+    return f'<script defer src="{name}"></script><script defer src="assets/films/player.js"></script>'
+
+
 def install_assets(repo):
     required = ('book.css', 'book.js', 'mathjax-tex-svg.js', 'mathjax-LICENSE',
                 'input/tex/extensions/boldsymbol.js',
-                'input/tex/extensions/cancel.js', 'input/tex/extensions/mathtools.js')
+                'input/tex/extensions/cancel.js', 'input/tex/extensions/mathtools.js',
+                'films/player.js', 'films/ch03.js', 'films/ch11.js')
     for name in required:
         if not (repo / 'assets' / name).is_file():
             raise FileNotFoundError(f'Missing bundled reader asset: {name}')
@@ -120,7 +129,8 @@ def build(course):
         title = re.search(r'<h1\b[^>]*>([\s\S]*?)</h1>', content, re.I)
         document = page(plain(title[1]) if title else path.stem, content, course, True,
                         chapters[i-1] if i else None,
-                        chapters[i+1] if i+1 < len(chapters) else None)
+                        chapters[i+1] if i+1 < len(chapters) else None,
+                        films=film_scripts(repo, path))
         if original_body(document) != content:
             raise AssertionError('Content preservation failed')
         write(path, document)
