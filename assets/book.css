@@ -17,3 +17,22 @@ mjx-container[display=true]{min-width:0!important;max-width:100%}
 /* Preserve numerical values while the laboratory table scrolls on phones. */
 #refinement-table{min-width:36rem}
 #refinement-table td{white-space:nowrap}
+
+/* Explainer films. The fixed picture height keeps the text in place. */
+.film{--film-water:#16313b;--film-dye:#ff9a5c;--film-eddy:#86c5f4;margin:1.5rem 0 2rem;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:.92em;line-height:1.55}
+body.light .film{--film-water:#dcebf0;--film-dye:#b3400a;--film-eddy:#1f5f99}
+.film-title{margin:0 0 .6rem}
+.film-picture{display:block;width:100%;height:460px;border:1px solid var(--line)}
+.film-controls{position:sticky;bottom:0;display:flex;gap:.6rem;padding:.5rem 0;background:var(--bg)}
+.film-controls button{min-width:5.5rem;min-height:2.75rem}
+.film-captions{display:grid}.film-captions .film-caption{grid-area:1/1;visibility:hidden}.film-captions .film-caption.now{visibility:visible}
+.film-caption{margin:.4rem 0 1rem;font-size:1.08em}
+.film-stills,.film-print{display:none}
+.film-print{--bg:#fff;--panel:#fff;--ink:#000;--muted:#444;--line:#aaa;--accent:#000;--film-water:#e6eff3;--film-dye:#b3400a;--film-eddy:#1f5f99;width:100%;max-width:640px;height:auto;border:1px solid #aaa;break-inside:avoid}
+.film-transcript{border-left:3px solid var(--line);padding-left:1rem;color:var(--muted);font-size:.92em}
+.film-transcript ol,.film-transcript ul{margin:.3rem 0;padding-left:1.3rem}
+.film-transcript-title{margin:.6rem 0 0;font-weight:600}
+body.large-text .film-picture{height:510px}
+@media(max-width:640px){.film-picture{height:400px}body.large-text .film-picture{height:450px}}
+@media(prefers-reduced-motion:reduce){.film-live{display:none}.film-stills{display:block}}
+@media print{.film-live,.film-stills{display:none}.film-print{display:block}.film-transcript{color:#000}}

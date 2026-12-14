@@ -1,0 +1,224 @@
+/* Explainer films: insert, clock, captions, transcript, evidence label, two buttons.
+   Classic script. A chapter file (ch03.js, ...) loads first and fills window.FluidFilmData.
+   Each film supplies draw(ctx, t, size, theme, kit). The picture depends on film time t only. */
+(() => {
+  'use strict';
+  const START_VISIBLE = 0.6;   // start when this fraction of the picture is in view
+  const MIN_LABEL = 12;        // px, the smallest text on a picture at every width
+  const films = [];
+  let active = null;
+
+  /* ---------- drawing helpers for the films ---------- */
+  const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+  const smooth = (a, b, x) => { const u = clamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
+  const kit = {
+    clamp, smooth,
+    lerp: (a, b, u) => a + (b - a) * u,
+    // Integral of smooth(a, b, x) from a to x: distance for a speed that changes smoothly.
+    ismooth: (a, b, x) => { const u = clamp((x - a) / (b - a)); return (b - a) * (u * u * u - u * u * u * u / 2) + Math.max(0, x - b); },
+    // 1 inside [a, b], 0 outside, with slow ends.
+    during: (a, b, t, ramp = 0.5) => Math.min(smooth(a, a + ramp, t), 1 - smooth(b - ramp, b, t)),
+    // Repeatable pseudo-random number in [0, 1).
+    hash: n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); },
+    text(ctx, string, x, y, { px = MIN_LABEL, color, align = 'left', bold = false } = {}) {
+      ctx.font = `${bold ? '700' : '400'} ${Math.max(MIN_LABEL, px)}px ${ctx.filmFont}`;
+      ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+      if (color) ctx.fillStyle = color;
+      ctx.fillText(string, x, y);
+    },
+    line(ctx, points, color, width = 1.5, dash = []) {
+      ctx.beginPath();
+      points.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      ctx.setLineDash(dash); ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke(); ctx.setLineDash([]);
+    },
+    arrow(ctx, x0, y0, x1, y1, color, width = 1.5, head = 6) {
+      const length = Math.hypot(x1 - x0, y1 - y0);
+      if (length < 1) return;
+      const ux = (x1 - x0) / length, uy = (y1 - y0) / length, h = Math.min(head, length);
+      kit.line(ctx, [[x0, y0], [x1 - ux * h * 0.7, y1 - uy * h * 0.7]], color, width);
+      ctx.beginPath(); ctx.moveTo(x1, y1);
+      ctx.lineTo(x1 - ux * h - uy * h * 0.5, y1 - uy * h + ux * h * 0.5);
+      ctx.lineTo(x1 - ux * h + uy * h * 0.5, y1 - uy * h - ux * h * 0.5);
+      ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+    },
+    faded(ctx, alpha, fn) {
+      if (alpha <= 0.003) return;
+      ctx.save(); ctx.globalAlpha *= Math.min(1, alpha); fn(); ctx.restore();
+    },
+  };
+
+  /* ---------- painting ---------- */
+  function themeOf(element) {
+    const css = getComputedStyle(element);
+    const theme = { font: css.fontFamily };
+    for (const name of ['bg', 'panel', 'ink', 'muted', 'line', 'accent', 'film-water', 'film-dye', 'film-eddy'])
+      theme[name.replace('film-', '')] = css.getPropertyValue(`--${name}`).trim();
+    return theme;
+  }
+
+  function paint(film, canvas, t, w = canvas.clientWidth, h = canvas.clientHeight) {
+    if (!w || !h) return;   // not displayed now
+    const scale = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.round(w * scale), H = Math.round(h * scale);
+    if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+    const ctx = canvas.getContext('2d'), theme = themeOf(canvas);
+    const narrow = w < 520, large = document.body.classList.contains('large-text');
+    const size = { w, h, narrow, fs: (narrow ? 12 : 15) * (large ? 1.13 : 1) };
+    ctx.filmFont = theme.font;
+    ctx.setTransform(W / w, 0, 0, H / h, 0, 0);
+    ctx.globalAlpha = 1; ctx.setLineDash([]); ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.fillStyle = theme.panel; ctx.fillRect(0, 0, w, h);
+    ctx.save(); film.draw(ctx, t, size, theme, kit); ctx.restore();
+    // The evidence label is drawn last, so that no scene can cover it.
+    ctx.font = `700 ${size.fs}px ${theme.font}`;
+    const width = ctx.measureText(film.label).width + size.fs;
+    ctx.fillStyle = theme.bg; ctx.strokeStyle = theme.accent; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(w - width - 6, 5, width, size.fs * 1.6, 4); ctx.fill(); ctx.stroke();
+    kit.text(ctx, film.label, w - 6 - width / 2, 5 + size.fs * 1.17, { px: size.fs, bold: true, align: 'center', color: theme.ink });
+  }
+
+  const beatAt = (film, t) => film.beats.reduce((k, beat, i) => t >= beat.from ? i : k, 0);
+
+  function show(film) {
+    const k = beatAt(film, film.t), name = film === active ? 'Pause' : 'Play';
+    film.captions.forEach((p, i) => p.classList.toggle('now', i === k));
+    if (film.button.textContent !== name) {
+      film.button.textContent = name;
+      film.button.setAttribute('aria-label', `${name} film: ${film.title}`);
+    }
+    paint(film, film.canvas, film.t);
+    film.stills.forEach(([canvas, t]) => paint(film, canvas, t));
+  }
+
+  /* ---------- clock: at most one film plays ---------- */
+  let last = 0, frame = 0;
+  function tick(now) {
+    if (!active) return;
+    const film = active;
+    // A slow device drops frames. A hidden tab does not make the film jump.
+    film.t = Math.min(film.seconds, film.t + Math.min(0.25, Math.max(0, now - last) / 1000)); last = now;
+    if (film.t >= film.seconds) { film.done = true; active = null; }
+    show(film);
+    if (active) frame = requestAnimationFrame(tick); else autoplay();
+  }
+  function play(film) {
+    if (active === film) return;
+    const previous = active;
+    if (film.t >= film.seconds) film.t = 0;
+    film.held = false; active = film; last = performance.now();
+    cancelAnimationFrame(frame); frame = requestAnimationFrame(tick);
+    if (previous) show(previous);
+    show(film);
+  }
+  function pause(film, held = true) {
+    film.held = held;   // a film that the reader paused does not start again by itself
+    if (active === film) active = null;
+    show(film);
+  }
+
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  function autoplay() {
+    if (reduced.matches || (active && active.visible >= START_VISIBLE)) return;
+    const next = films.find(f => f.visible >= START_VISIBLE && !f.done && !f.held);
+    if (next) play(next);
+  }
+  const viewport = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      const film = films.find(f => f.canvas === entry.target);
+      film.visible = entry.isIntersecting ? entry.intersectionRatio : 0;
+      if (!film.visible && film === active) pause(film, false);
+    }
+    autoplay();
+  }, { threshold: [0, START_VISIBLE] });
+
+  /* ---------- page elements ---------- */
+  function element(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function picture(className, description) {
+    const canvas = element('canvas', className);
+    canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', description);
+    return canvas;
+  }
+  function makeStills(film) {   // reduced motion: one still picture for each beat
+    if (!reduced.matches || film.stills.length) return;
+    film.beats.forEach((beat, i) => {
+      const canvas = picture('film-picture', `${film.title}, still ${i + 1} of ${film.beats.length}. Evidence label: ${film.label}.`);
+      film.stillBox.append(canvas, element('p', 'film-caption', beat.caption));
+      film.stills.push([canvas, beat.still]);
+    });
+    window.MathJax?.typesetPromise?.([film.stillBox]);
+  }
+  function insert(data) {
+    const heading = document.getElementById(data.section);
+    if (!heading) { console.error(`Film ${data.id}: no section ${data.section}`); return; }
+    const film = { ...data, t: 0, visible: 0, done: false, held: false, stills: [] };
+    const figure = film.figure = element('figure', 'film');
+    figure.id = `film-${film.id}`;
+    const title = element('p', 'film-title'); title.id = `${figure.id}-title`;
+    title.append(element('strong', '', `Film: ${film.title}.`), ` ${film.question}`);
+    figure.setAttribute('aria-labelledby', title.id);
+
+    const live = element('div', 'film-live');
+    film.canvas = picture('film-picture', `${film.title}. Evidence label: ${film.label}. The transcript below gives the same explanation.`);
+    const controls = element('div', 'film-controls');
+    film.button = element('button'); film.button.type = 'button';
+    film.button.addEventListener('click', () => active === film ? pause(film) : play(film));
+    const again = element('button', '', 'Replay'); again.type = 'button';
+    again.setAttribute('aria-label', `Replay film: ${film.title}`);
+    again.addEventListener('click', () => { film.t = 0; film.done = false; play(film); show(film); });
+    controls.append(film.button, again);
+    // All captions share one grid cell. The tallest one sets the height, so the page does not move.
+    const captions = element('div', 'film-captions');
+    film.captions = film.beats.map(beat => element('p', 'film-caption', beat.caption));
+    captions.append(...film.captions);
+    live.append(film.canvas, controls, captions);
+
+    film.stillBox = element('div', 'film-stills');
+    const print = picture('film-print', `${film.title}, final picture. Evidence label: ${film.label}.`);
+
+    const transcript = element('div', 'film-transcript');
+    const list = element('ol');
+    list.append(...film.beats.map(beat => element('li', '', beat.caption)));
+    transcript.append(element('p', 'film-transcript-title', 'Transcript'), list);
+    for (const [name, items] of [['About the picture', film.notes], ['Sources', film.sources]]) {
+      if (!items) continue;
+      const ul = element('ul');
+      for (const item of items) {
+        const [text, url, linkText] = [].concat(item), li = element('li', '', text);
+        if (url) { const a = element('a', '', linkText); a.href = url; li.append(' ', a, '.'); }
+        ul.append(li);
+      }
+      transcript.append(element('p', 'film-transcript-title', name), ul);
+    }
+    figure.append(title, live, film.stillBox, print, transcript);
+    heading.after(figure);
+    films.push(film);
+    makeStills(film);
+    show(film);
+    paint(film, print, film.seconds, 640, 460);   // .film-print has fixed paper colours
+    viewport.observe(film.canvas);
+    new ResizeObserver(() => show(film)).observe(figure);
+  }
+
+  (window.FluidFilmData || []).forEach(insert);
+  new MutationObserver(() => films.forEach(show)).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  reduced.addEventListener('change', () => {
+    if (reduced.matches && active) pause(active, false);
+    films.forEach(makeStills); films.forEach(show); autoplay();
+  });
+
+  /* ---------- hook for checks and exports ---------- */
+  const find = id => films.find(f => f.id === id);
+  window.FluidFilms = {
+    list: () => films.map(f => ({ id: f.id, section: f.section, title: f.title, label: f.label, seconds: f.seconds,
+      numbers: f.numbers, beats: f.beats.map(({ from, to, still, caption }) => ({ from, to, still, caption })) })),
+    seek(id, t) { const f = find(id); f.t = clamp(t, 0, f.seconds); pause(f); },
+    play: id => play(find(id)),
+    pause: id => pause(find(id)),
+    state(id) { const f = find(id), beat = beatAt(f, f.t); return { t: f.t, playing: f === active, beat, caption: f.beats[beat].caption }; },
+  };
+})();
