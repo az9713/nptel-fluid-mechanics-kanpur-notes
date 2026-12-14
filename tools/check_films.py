@@ -1,0 +1,422 @@
+"""Check the explainer films against ANIMATION_PLAN.md (sections 2, 5 and 8).
+
+Opens all 17 chapters from file:// with the network blocked. A pass shows that the films
+obey the plan mechanically. It does not show that a film explains its concept.
+"""
+from __future__ import annotations
+
+import argparse
+import itertools
+import json
+import math
+import re
+import subprocess
+
+from playwright.sync_api import sync_playwright
+
+from build_book import ROOT, digest, original_body, read
+
+PILOT = {'L05', 'L22'}
+# Text that a film must show in each beat. Each string must also be in the storyboard of the plan.
+SHOWN = {
+    'L05': [[], [], [], [], ['0.995', '15.915', '13.19', '50661']],
+    'L22': [['250'], ['500', '1000', '1200', '1800'], ['1800'], ['1900', '2300', '2040'],
+            ['4000', '0.0160', '0.0398', '2.49'], ['12,800', '100,000', 'quiet tank', 'Pfenniger 1961']],
+}
+# Labels that the storyboard requires, with the film times at which they must be visible.
+ALWAYS = {'L05': [('slow motion', 0, 68)], 'L22': [('time is compressed', 55, 110), ('view moves with the mean flow', 79.5, 95)]}
+
+# Record each text that a film draws: string, size, opacity and box in CSS pixels.
+RECORD = '''(() => {
+  window.__texts = [];
+  const original = CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText = function (s, x, y) {
+    const m = this.measureText(s);
+    window.__texts.push({s: String(s), px: parseFloat(this.font.match(/([\\d.]+)px/)[1]), alpha: this.globalAlpha,
+      l: x - m.actualBoundingBoxLeft, r: x + m.actualBoundingBoxRight, t: y - m.actualBoundingBoxAscent, b: y + m.actualBoundingBoxDescent});
+    return original.apply(this, arguments);
+  };
+  window.__frame = (id, t) => { window.__texts = []; FluidFilms.seek(id, t); return window.__texts; };
+  window.__pixels = id => document.querySelector(`#film-${id} .film-live canvas`).toDataURL();
+})()'''
+# Put a copy of each film in a second section, to test that only one film plays at a time.
+DUPLICATE = '''(() => {
+  const list = []; list.push = film => Array.prototype.push.call(list, film, {...film, id: film.id + '-copy', section: '%s'});
+  window.FluidFilmData = list;
+})()'''
+
+
+def parse_plan():
+    plan = (ROOT / 'ANIMATION_PLAN.md').read_text(encoding='utf-8')
+    films = {}
+    for line in plan.split('<!-- MAP-START -->')[1].split('<!-- MAP-END -->')[0].splitlines():
+        cell = [c.strip() for c in line.strip().strip('|').split('|')]
+        if len(cell) == 10 and cell[1].isdigit():
+            films[cell[0]] = dict(chapter=int(cell[1]), section=cell[3].strip('`#'), title=cell[5], label=cell[7], seconds=float(cell[8]))
+    for fid, film in films.items():
+        part = plan.split(f'\n#### {fid}. ')[1]
+        part = re.split(r'\n#{3,4} ', part)[0]
+        film['storyboard'] = part
+        film['question'] = re.search(r'\*\*Question:\*\* (.+)', part)[1].strip()
+        film['beats'] = [(float(a), float(b), caption.strip()) for a, b, caption in
+                         re.findall(r'^\| (\d+)-(\d+) \|.*\| (.+?) \|$', part, re.M)]
+    return films
+
+
+def accepted_bodies():
+    """Body digests from the acceptance record, and from main if git has it (a shallow CI checkout does not)."""
+    record = json.loads(read(ROOT / 'completion.json'))['chapter_acceptance']
+    sources = {'completion.json': {c['file']: c.get('preserved_body_sha256', c['body_sha256']) for c in record}}
+    for ref in ('main', 'origin/main'):
+        found = {}
+        for path in ROOT.glob('chapter-*.html'):
+            run = subprocess.run(['git', 'show', f'{ref}:{path.name}'], cwd=ROOT, capture_output=True)
+            if run.returncode == 0:
+                found[path.name] = digest(original_body(run.stdout.decode('utf-8-sig')))
+        if found:
+            sources[f'git {ref}'] = found
+            break
+    return sources
+
+
+def check_numbers(fid, numbers):
+    """Calculate the planned numbers again, with a different method where that is possible."""
+    if fid == 'L05':
+        n, length = 200000, 0.030
+        speed = [8e-4 / (math.pi * (0.016 - 0.4 * length * i / n) ** 2) for i in range(n + 1)]
+        transit = sum(length / n * (1 / a + 1 / b) / 2 for a, b in itertools.pairwise(speed))
+        gradient = (3 * speed[-1] - 4 * speed[-2] + speed[-3]) / (2 * length / n)
+        want = {'inlet': 0.995, 'exit': 15.915, 'transit_ms': 13.19, 'exit_acceleration': 50661}
+        mine = {'inlet': speed[0], 'exit': speed[-1], 'transit_ms': transit * 1e3, 'exit_acceleration': speed[-1] * gradient}
+        tolerance = {'inlet': 5e-4, 'exit': 5e-4, 'transit_ms': 5e-3, 'exit_acceleration': 0.5}
+        return [f'number {k}: film {numbers[k]}, check {mine[k]}, plan {want[k]}' for k in want
+                if abs(numbers[k] - want[k]) > tolerance[k] or abs(mine[k] - want[k]) > 2 * tolerance[k]]
+    if fid == 'L22':
+        bad = [f'Reynolds chain {numbers["reynolds_chain"]}'] if [round(v, 6) for v in numbers['reynolds_chain']] != [250, 500, 1000, 1200, 1800] else []
+        for key, want, tolerance in (('friction_laminar', 0.0160, 5e-5), ('friction_turbulent', 0.0398, 5e-5), ('friction_ratio', 2.49, 5e-3),
+                                     ('time_to_die_1900', 2500, 50), ('time_to_split_2300', 1600, 50)):
+            if abs(numbers[key] - want) > tolerance:
+                bad.append(f'number {key}: film {numbers[key]}, plan {want}')
+        return bad
+    return ['no number check is written for this film']
+
+
+def text_problems(texts, width, height):
+    """Text that is too small, cut off, or on top of other text."""
+    problems = {f'text {x["s"]!r} is {x["px"]} px' for x in texts if x['px'] < 12}
+    clear = [x for x in texts if x['alpha'] > 0.5 and x['s'].strip()]
+    problems |= {f'text {x["s"]!r} is cut off' for x in clear if x['l'] < 0 or x['t'] < 0 or x['r'] > width or x['b'] > height}
+    for a, b in itertools.combinations(clear, 2):
+        if min(a['r'], b['r']) - max(a['l'], b['l']) > 1 and min(a['b'], b['b']) - max(a['t'], b['t']) > 1:
+            problems.add(f'text {a["s"]!r} overlaps {b["s"]!r}')
+    return problems
+
+
+def check_film(page, fid, plan, fail):
+    """One film in a normal page."""
+    film = next(f for f in page.evaluate('FluidFilms.list()') if f['id'] == fid)
+    figure, picture = page.locator(f'#film-{fid}'), page.locator(f'#film-{fid} .film-live .film-picture')
+    for key in ('title', 'label', 'seconds'):
+        if film[key] != plan[key]:
+            fail(f'{key} is {film[key]!r}, plan {plan[key]!r}')
+    if plan['question'] not in figure.locator('.film-title').text_content():
+        fail('the question differs from the plan')
+    if [(b['from'], b['to'], b['caption']) for b in film['beats']] != plan['beats']:
+        fail('beats or captions differ from the storyboard')
+    for a, b, caption in plan['beats']:
+        rate = len(caption.split()) / (b - a)
+        if rate > 2.5:
+            fail(f'caption rate {rate:.2f} words/s at {a:g} s')
+    if figure.locator('button').all_text_contents()[1:] != ['Replay'] or figure.locator('button').count() != 2:
+        fail('the controls are not Play/Pause and Replay')
+    for problem in check_numbers(fid, film['numbers']):
+        fail(problem)
+
+    # The middle of each beat: caption on the page, and the same picture twice.
+    heights = set()
+    for k, (a, b, caption) in enumerate(plan['beats']):
+        middle = (a + b) / 2
+        page.evaluate('([i, t]) => __frame(i, t)', [fid, middle])
+        first = page.evaluate('i => __pixels(i)', fid)
+        visible = figure.locator('.film-captions .film-caption').evaluate_all("all => all.filter(p => getComputedStyle(p).visibility === 'visible').map(p => p.textContent)")
+        if visible != [caption]:
+            fail(f'beat {k + 1} shows caption {visible}')
+        heights.add(round(figure.bounding_box()['height']))
+        page.evaluate('([i, t]) => __frame(i, t)', [fid, (middle + 7) % film['seconds']])
+        page.evaluate('([i, t]) => __frame(i, t)', [fid, middle])
+        if page.evaluate('i => __pixels(i)', fid) != first:
+            fail(f'two draws at {middle} s differ')
+    if len(heights) != 1:
+        fail(f'the film height changes between beats: {heights}')
+
+    # The full film, every half second, with normal and with large text.
+    expected = SHOWN.get(fid)
+    if not expected:
+        fail('add the planned numbers of this film to SHOWN')
+        expected = [[] for _ in plan['beats']]
+    for word in itertools.chain(*expected):
+        if word not in plan['storyboard']:
+            fail(f'{word!r} is not in the storyboard')
+    for large in (False, True):
+        if large:
+            page.locator('#text-toggle').click()
+        w, h = picture.evaluate('c => [c.clientWidth, c.clientHeight]')
+        seen, problems = [set() for _ in plan['beats']], set()
+        for i in range(int(2 * film['seconds']) + 1):
+            t = i / 2
+            texts = page.evaluate('([i, t]) => __frame(i, t)', [fid, t])
+            problems |= text_problems(texts, w, h)
+            clear = [x['s'] for x in texts if x['alpha'] > 0.5]
+            if film['label'] not in clear:
+                problems.add('the evidence label is not visible')
+            for words, start, end in ALWAYS.get(fid, []):
+                if start <= t <= end and not any(words in s for s in clear):
+                    problems.add(f'{words!r} is not visible at {t} s')
+            beat = max(k for k, b in enumerate(plan['beats']) if b[0] <= t)
+            seen[beat].update(clear)
+        for problem in sorted(problems):
+            fail(f'{problem} (picture {w} px{", large text" if large else ""})')
+        for k, words in enumerate(expected):
+            for word in words:
+                if not any(word in s for s in seen[k]):
+                    fail(f'beat {k + 1} does not show {word!r}')
+        if large:
+            page.locator('#text-toggle').click()
+
+    # Transcript and sources
+    transcript = figure.locator('.film-transcript')
+    if transcript.locator('ol li').all_text_contents() != [c for _, _, c in plan['beats']]:
+        fail('the transcript differs from the captions')
+    for url in re.findall(r'\]\((https://doi\.org/[^)]+)\)', plan['storyboard']):
+        if not transcript.locator(f'a[href="{url}"]').count():
+            fail(f'the transcript has no source {url}')
+
+    # Theme
+    page.evaluate('([i, t]) => __frame(i, t)', [fid, 5])
+    dark = page.evaluate('i => __pixels(i)', fid)
+    page.locator('#theme-toggle').click()
+    page.wait_for_function('([i, old]) => __pixels(i) !== old', arg=[fid, dark], timeout=2000)
+    page.locator('#theme-toggle').click()
+
+
+def state(page, fid):
+    return page.evaluate('i => FluidFilms.state(i)', fid)
+
+
+def check_playback(page, fid, fail):
+    """Start in view, pause out of view, keyboard, and the end of the film."""
+    picture = page.locator(f'#film-{fid} .film-live .film-picture')
+    toggle, replay = page.locator(f'#film-{fid} button').all()
+    if state(page, fid)['playing'] or state(page, fid)['t']:
+        fail('the film started before it was in view')
+
+    def visible(fraction):   # put this fraction of the picture above the lower edge of the window
+        picture.evaluate('(c, f) => { const r = c.getBoundingClientRect(); scrollTo({top: scrollY + r.top + f * r.height - innerHeight, behavior: "instant"}); }', fraction)
+        page.wait_for_timeout(350)
+    visible(0.5)
+    if state(page, fid)['playing']:
+        fail('the film starts with 50% in view')
+    visible(0.65)
+    if not state(page, fid)['playing'] or state(page, fid)['t'] <= 0:
+        fail('the film does not start with 65% in view')
+    box = toggle.bounding_box()
+    if toggle.text_content() != 'Pause' or not (0 <= box['y'] and box['y'] + box['height'] <= page.viewport_size['height'] + 1):
+        fail('the Pause button is not in view while the film plays')
+    visible(-0.5)
+    if state(page, fid)['playing']:
+        fail('the film does not pause when it leaves the view')
+    visible(1.1)
+    if not state(page, fid)['playing']:
+        fail('the film does not continue when it is in view again')
+    toggle.focus()
+    page.keyboard.press('Enter')
+    before = state(page, fid)
+    page.wait_for_timeout(300)
+    if before['playing'] or state(page, fid)['t'] != before['t'] or toggle.get_attribute('aria-label')[:4] != 'Play':
+        fail('Pause does not work from the keyboard')
+    visible(-0.5), visible(1.1)
+    if state(page, fid)['playing']:
+        fail('a film that the reader paused starts again by itself')
+    toggle.focus()
+    page.keyboard.press('Space')
+    page.wait_for_timeout(300)
+    if not state(page, fid)['playing'] or state(page, fid)['t'] <= before['t']:
+        fail('Play does not work from the keyboard')
+    replay.focus()
+    page.keyboard.press('Enter')
+    if not state(page, fid)['playing'] or state(page, fid)['t'] >= before['t']:
+        fail('Replay does not work from the keyboard')
+    seconds = page.evaluate('i => FluidFilms.list().find(f => f.id === i).seconds', fid)
+    page.evaluate('([i, t]) => { FluidFilms.seek(i, t); FluidFilms.play(i); }', [fid, seconds - 0.2])
+    page.wait_for_timeout(700)
+    visible(-0.5), visible(1.1)
+    if state(page, fid)['playing'] or state(page, fid)['t'] != seconds:
+        fail('the film does not stop on its final picture')
+
+
+def check_pair(page, fid, fail):
+    copy = f'{fid}-copy'
+    playing = lambda: [i for i in (fid, copy) if state(page, i)['playing']]
+    for target in (fid, copy, fid):
+        page.evaluate('i => FluidFilms.play(i)', target)
+        page.wait_for_timeout(150)
+        if playing() != [target]:
+            fail(f'after Play on {target}, these films play: {playing()}')
+    for target in (copy, fid):
+        page.locator(f'#film-{target} .film-live .film-picture').scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        if len(playing()) != 1:
+            fail(f'with two films on the page, {len(playing())} play')
+
+
+def check_stills(page, fid, plan, fail):
+    figure = page.locator(f'#film-{fid}')
+    figure.scroll_into_view_if_needed()
+    page.wait_for_timeout(500)
+    if state(page, fid)['playing'] or state(page, fid)['t']:
+        fail('reduced motion: the film starts')
+    if figure.locator('.film-live').is_visible():
+        fail('reduced motion: the moving picture is visible')
+    if figure.locator('.film-stills .film-caption:visible').all_text_contents() != [c for _, _, c in plan['beats']]:
+        fail('reduced motion: the captions differ from the plan')
+    pictures = figure.locator('.film-stills canvas:visible').evaluate_all('all => all.map(c => c.toDataURL())')
+    if len(set(pictures)) != len(plan['beats']):
+        fail(f'reduced motion: {len(set(pictures))} different pictures for {len(plan["beats"])} beats')
+
+
+def check_print(page, fid, plan, fail):
+    figure = page.locator(f'#film-{fid}')
+    page.emulate_media(media='print')
+    if figure.locator('button:visible').count() or figure.locator('.film-live, .film-stills').locator('visible=true').count():
+        fail('print: the buttons or the moving picture are visible')
+    if not figure.locator('.film-transcript').is_visible():
+        fail('print: no transcript')
+    paper = figure.locator('.film-print')
+    if not paper.is_visible() or paper.bounding_box()['width'] < 250:
+        fail('print: no final picture')
+    # Draw the final picture again in the same colours and size, and compare.
+    same = paper.evaluate('''(c, id) => { const live = document.querySelector(`#film-${id} .film-live canvas`), old = live.className, box = live.parentElement;
+      const before = c.toDataURL(); box.style.display = 'block'; live.className = 'film-print'; live.style.cssText = 'display:block;width:640px;height:460px;max-width:none;border:0';
+      FluidFilms.seek(id, 1e9); const now = live.toDataURL(); live.className = old; live.style.cssText = ''; box.style.display = ''; return before === now; }''', fid)
+    if not same:
+        fail('print: the picture is not the final picture of the film')
+    page.emulate_media(media='screen')
+
+
+PAGE_STATE = '''() => {
+  const walker = document.createTreeWalker(document.querySelector('#chapter-content'), NodeFilter.SHOW_TEXT);
+  let raw = 0;
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (!node.parentElement.closest('pre, code, script, style, mjx-container') && /\\\\[([]|\\\\(frac|mathrm|partial)|\\$/.test(node.textContent)) raw++;
+  }
+  return {raw, overflow: document.documentElement.scrollWidth > innerWidth + 1,
+    films: [...document.querySelectorAll('figure.film')].map(f => {
+      let heading = f; while (heading && !(heading.tagName === 'H2')) heading = heading.previousElementSibling;
+      return [f.id.replace('film-', ''), heading && heading.id];
+    })};
+}'''
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--phase', choices=('pilot', 'all'), default='pilot', help='pilot: L05 and L22. all: the 38 films of the map')
+    parser.add_argument('--font', help='use this font on the pictures, to test the layout on other systems')
+    args = parser.parse_args()
+    plans = parse_plan()
+    failures = []
+    if len(plans) != 38 or any(not p['beats'] for p in plans.values()):
+        failures.append(f'plan: {len(plans)} films were read, expected 38')
+    wanted = {k: v for k, v in plans.items() if args.phase == 'all' or k in PILOT}
+
+    chapters = sorted(ROOT.glob('chapter-[0-9][0-9]-*.html'))
+    sources = accepted_bodies()
+    same = 0
+    for path in chapters:
+        text = read(path)
+        recorded = re.search(r'name="book-content-sha256" content="([a-f0-9]+)"', text)[1]
+        actual = digest(text.split('<!-- BOOK-CONTENT-START -->', 1)[1].split('<!-- BOOK-CONTENT-END -->', 1)[0])
+        accepted = {name: found.get(path.name) for name, found in sources.items()}
+        if {recorded, *accepted.values()} == {actual}:
+            same += 1
+        else:
+            failures.append(f'{path.name}: body digest {actual}, page record {recorded}, accepted {accepted}')
+    print(f'Chapter bodies: {same} of {len(chapters)} have the same digest as their page record and as {" and ".join(sources)}.')
+    if len(chapters) != 17:
+        failures.append(f'{len(chapters)} chapter pages, expected 17')
+
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+
+        def open_page(path, width, where, *scripts, **options):
+            context = browser.new_context(viewport={'width': width, 'height': 900}, **options)
+
+            def guard(route):
+                if route.request.url.startswith(('file:', 'data:', 'blob:')):
+                    route.continue_()
+                else:
+                    failures.append(f'{where}: network request {route.request.url}')
+                    route.abort()
+            context.route('**/*', guard)
+            for script in (RECORD, *scripts):
+                context.add_init_script(script)
+            page = context.new_page()
+            page.on('console', lambda m: failures.append(f'{where}: console {m.type}: {m.text}') if m.type in ('error', 'warning') else None)
+            page.on('pageerror', lambda e: failures.append(f'{where}: script error: {e}'))
+            page.goto(path.as_uri(), wait_until='load')
+            page.evaluate('async () => { await MathJax.startup.promise; await document.fonts.ready; }')
+            if args.font:
+                page.add_style_tag(content=f'.film{{font-family:{args.font}!important}}')
+            return page
+
+        for path in chapters:
+            number = int(path.name[8:10])
+            films = {k: v for k, v in wanted.items() if v['chapter'] == number}
+            for width in (1280, 390):
+                where = f'{path.name[:10]} at {width} px'
+                page = open_page(path, width, where)
+                found = page.evaluate(PAGE_STATE)
+                if sorted(map(tuple, found['films'])) != sorted((k, v['section']) for k, v in films.items()):
+                    failures.append(f'{where}: films {found["films"]}, expected {sorted((k, v["section"]) for k, v in films.items())}')
+                if found['raw'] or found['overflow']:
+                    failures.append(f'{where}: raw TeX {found["raw"]}, horizontal overflow {found["overflow"]}')
+                present = {k: v for k, v in films.items() if k in dict(found['films'])}
+                for fid, plan in present.items():
+                    fail = lambda message, f=fid: failures.append(f'{where}, {f}: {message}')
+                    check_playback(page, fid, fail)
+                    check_film(page, fid, plan, fail)
+                    if not args.font:   # the print picture is drawn at load, before the test font
+                        check_print(page, fid, plan, fail)
+                page.context.close()
+                if not present:
+                    continue
+                page = open_page(path, width, where + ', reduced motion', reduced_motion='reduce')
+                for fid, plan in present.items():
+                    check_stills(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                    if not args.font:
+                        check_print(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}, reduced motion: {message}'))
+                page.context.close()
+                for fid, plan in present.items():
+                    other = next(i for i in re.findall(r'<h2 id="([^"]+)"', read(path)) if i != plan['section'])
+                    page = open_page(path, width, where + ', two films', DUPLICATE % other)
+                    check_pair(page, fid, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                    page.context.close()
+            # The plan designs for a picture of 278 px. A 312 px window gives that width.
+            for fid, plan in films.items():
+                where = f'{path.name[:10]} with a 278 px picture'
+                page = open_page(path, 312, where)
+                if page.locator(f'#film-{fid}').count():
+                    check_film(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                page.context.close()
+            print(f'{path.name[:10]}: checked, films {sorted(films) or "none"}')
+        browser.close()
+
+    failures = list(dict.fromkeys(failures))
+    for line in failures:
+        print('FAIL', line.encode('ascii', 'backslashreplace').decode())
+    print(f'Films ({args.phase}): {", ".join(wanted)}. ' + (f'FAILED, {len(failures)} problems.' if failures else 'All checks passed.'))
+    return 1 if failures else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
