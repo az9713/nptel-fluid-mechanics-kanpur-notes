@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Break one thing in a copy of the tree and confirm the film checker catches it.
 
-The Phase 2 suite is 26 faults plus two added for this round: label fitting switched
-off, and a line drawn through a label. A clean copy is checked as well. Each fault
-must make tools/check_films.py exit 1 and print its own failure. The clean copy must
-exit 0.
+The Phase 2 suite is 26 faults plus three added for this round: label fitting switched
+off, a line drawn through a label, and L32 plate profiles clipped away. A clean copy
+is checked as well. Each fault must make tools/check_films.py exit 1 and print its
+own failure. The clean copy must exit 0.
 
 The original fault script was not part of this repository. These 26 faults are the
 failure modes that script was described as covering, one film or one player rule each.
@@ -130,6 +130,9 @@ FAULTS = [
         ('assets/films/ch03.js', "text('slow motion: 1000× slower', pad, row, { color: theme.muted });",
          "text('slow motion: 1000× slower', pad, row, { color: theme.muted });\n    line(ctx, [[pad, row - fs * 0.35], [pad + 220, row - fs * 0.35]], theme.ink, 3);"),
     ]),
+    ('plate profiles clipped', 'L32', 'plate profile curves are not drawn', [
+        ('assets/films/ch16.js', 'const arrived = mix > 0.98;', 'const arrived = true;'),
+    ]),
 ]
 
 
@@ -167,8 +170,8 @@ def main():
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--clean', action='store_true', help='also run one unmodified copy of the phase 2 check')
     args = parser.parse_args()
-    if len(FAULTS) != 28:
-        raise SystemExit(f'{len(FAULTS)} faults, expected 28')
+    if len(FAULTS) != 29:
+        raise SystemExit(f'{len(FAULTS)} faults, expected 29')
     results = {}
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
         futures = {pool.submit(run_one, fault): fault[0] for fault in FAULTS}
