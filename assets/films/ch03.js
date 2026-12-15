@@ -237,7 +237,10 @@
     faded(ctx, smooth(48.6, 49.4, t), () => text(at(numbers.first_puff_10), X(8.54), Y(3.54) - 10, { align: 'center', bold: true }));
 
     // words and key: each line has its own style
-    const kx = narrow ? pad : X(10.2) + 20, ky = narrow ? Y(-0.6) + fs * 2.6 : top + fs;
+    const KEYS = ['pathline: one puff, all times', 'streakline: all puffs, now', 'streamline: the wind, now'];
+    ctx.font = `400 ${fs}px ${ctx.filmFont}`;
+    const side = !narrow && X(10.2) + 20 + fs * 2.6 + Math.max(...KEYS.map(k => ctx.measureText(k).width)) <= w - pad;   // print (640 px) has no room at the side
+    const kx = side ? X(10.2) + 20 : pad, ky = side ? top + fs : Y(-0.6) + fs * 2.6;
     const key = (row, from, dash, color, width, words) => faded(ctx, smooth(from, from + 0.6, t), () => {
       const y = ky + row * step;
       line(ctx, [[kx, y - fs * 0.35], [kx + fs * 2, y - fs * 0.35]], color, width, dash);
@@ -247,9 +250,9 @@
       text(s < TURN ? 'steady wind along x' : 'the wind is at 45° now', kx, ky);
       faded(ctx, smooth(10.5, 11.2, t), () => text('every puff turns at once', kx, ky + step));
     });
-    key(0, 20, [], theme.dye, 4, 'pathline: one puff, all times');
-    key(1, 34, [8, 5], theme.ink, 2.5, 'streakline: all puffs, now');
-    key(2, 48, [10, 4, 2, 4], theme.accent, 2.5, 'streamline: the wind, now');
+    key(0, 20, [], theme.dye, 4, KEYS[0]);
+    key(1, 34, [8, 5], theme.ink, 2.5, KEYS[1]);
+    key(2, 48, [10, 4, 2, 4], theme.accent, 2.5, KEYS[2]);
   }
 
   (window.FluidFilmData ||= []).push({
@@ -306,14 +309,14 @@
       line(ctx, [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5], [-0.5, -0.5]].map(([x, y]) => [cx(i) + a * x, cy - a * y]), theme.muted, 1, [3, 3]);
       ctx.beginPath(); corners.forEach((p, j) => ctx[j ? 'lineTo' : 'moveTo'](...p)); ctx.closePath();
       ctx.fillStyle = theme.water; ctx.fill(); ctx.strokeStyle = theme.ink; ctx.lineWidth = 2; ctx.stroke();
-      line(ctx, [corners[3], corners[2]], theme.dye, 4);                       // the top edge, to see turning
+      line(ctx, [corners[0], corners[3]], theme.dye, 4);                       // the left edge of the chapter, to see turning
       line(ctx, [corners[0], corners[2]], theme.ink, 1, [2, 3]); line(ctx, [corners[1], corners[3]], theme.ink, 1, [2, 3]);
       text(PATTERNS[i][0], cx(i), cy - a * 1.25 - 4, { align: 'center', bold: true });
     }));
     // numbers under each square
     const under = (i, from, rows) => faded(ctx, smooth(from, from + 0.6, t), () => rows.forEach((s, j) => text(s, cx(i), yU + j * step, { align: 'center' })));
     const stretch = numbers.stretch.toFixed(2), turned = `${numbers.turn_deg.toFixed(1)}°`;   // three short rows on a narrow picture
-    under(2, 10.4, narrow ? ['edge (1, 1)', 'length √2', 'area 1'] : ['top edge → (1, 1)', 'length √2, area 1']);
+    under(2, 10.4, narrow ? ['left edge', '(1, 1), √2', 'area 1'] : ['left edge = (1, 1)', 'length √2, area 1']);
     under(0, 24.4, narrow ? ['stretch', `×${stretch}`, 'no turn'] : [`stretch ×${stretch}`, 'no turn']);
     under(1, 36.4, narrow ? [turned, 'clockwise', 'same shape'] : [`${turned} clockwise`, 'same shape']);
 
@@ -351,7 +354,7 @@
       { from: 54, to: 66, still: 66, caption: 'The rates add. The finished shapes do not, because the order of finite turns and stretches matters.' },
     ],
     notes: [
-      'The shear flow has V_x = 0.1 y (1/s) and V_y = 0. After 10 s the top edge of the unit square has moved to (1, 1): the edge length is √2 and the area stays 1.',
+      'The shear flow has V_x = 0.1 y (1/s) and V_y = 0. After 10 s the left edge of the unit square, (0, 1) at the start, is the vector (1, 1): its length is √2 and the area stays 1. The film marks this edge in colour.',
       'Its velocity gradient splits, by (3.33) to (3.35), into a strain rate with ε_xy = 0.05 s⁻¹ and a rotation rate Ω_z = −0.05 s⁻¹ (vorticity −0.10 s⁻¹). The strain copy flows with the strain part alone for 10 s and stretches by e^0.5 = 1.65 along one diagonal. The rotation copy turns by 0.5 rad = 28.6° clockwise.',
       'Each copy has the same flow time of 10 s. The film runs the three squares one after another. The dotted square is the start shape.',
     ],
