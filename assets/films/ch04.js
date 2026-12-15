@@ -166,7 +166,7 @@
             faded(ctx, shade(front(x, xf), 850, 998), () => { ctx.fillStyle = theme.dye; ctx.fillRect(X(LEN * c / cols), mid - half, (px1 - px0) / cols + 0.5, 2 * half); });
           }
           for (let n = 0; n < 3; n++) {   // parcels move with the liquid and keep their density
-            const x = ((n * 1.8 + U * (active === 3 ? 16 + (t - 56) : local) * 0.8) % (LEN + 0.6)) - 0.3;
+            const x = ((n * 1.8 + U * (active === 3 ? 16 : local) * 0.8) % (LEN + 0.6)) - 0.3;   // same clock as the front
             if (x > 0 && x < LEN - 0.4) { ctx.strokeStyle = theme.ink; ctx.lineWidth = 1.2; ctx.strokeRect(X(x), mid - half + 3, X(x + 0.4) - X(x), 2 * half - 6); }
           }
           ctx.beginPath(); ctx.arc(X(3.5), mid, 6, 0, 2 * Math.PI); ctx.fillStyle = theme.bg; ctx.fill(); ctx.strokeStyle = theme.ink; ctx.lineWidth = 2; ctx.stroke();
@@ -211,8 +211,9 @@
       }
       // beat 5: the density meter of one parcel in each panel
       faded(ctx, smooth(56.2, 57, t), () => {
-        const s = ['parcel: 1.20 → 0.60 kg/m³, changes', 'parcel: keeps its density', `parcel: ${RHO1.toFixed(2)} → ${RHO2.toFixed(2)} kg/m³, changes`][i];
-        text(s, rx, ry, { bold: true });
+        const rows = [['parcel:', '1.20 → 0.60 kg/m³', 'changes'], ['parcel:', 'keeps its density'], ['parcel:', `${RHO1.toFixed(2)} → ${RHO2.toFixed(2)} kg/m³`, 'changes']][i];
+        if (narrow) text(rows.join(' ').replace(' changes', ', changes'), rx, ry, { bold: true });   // one full-width row
+        else rows.forEach((s, j) => text(s, rx, ry + j * step, { bold: true }));                     // a panel is about 193 px wide in print
       });
     }
     text('lamp on: true for that flow', pad, fs * 1.3, { color: theme.muted });
