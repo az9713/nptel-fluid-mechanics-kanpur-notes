@@ -55,8 +55,8 @@ FAULTS = [
         ('assets/films/ch04.js', 'const RISE = (QIN - QOUT) / AREA;', 'const RISE = 2 * (QIN - QOUT) / AREA;'),
     ]),
     ('draw is not deterministic', 'L05', 'two draws', [
-        ('assets/films/ch03.js', 'const text = (s, x, y, o) => kit.text(ctx, s, x, y, { px: fs, color: theme.ink, ...o });',
-         'const text = (s, x, y, o) => kit.text(ctx, s, x, y, { px: fs, color: theme.ink, ...o });\n    ctx.fillStyle = theme.ink; ctx.fillRect(pad, fs * 6, 8 + Math.random() * 12, 6);'),
+        ('assets/films/ch03.js', 'const pad = narrow ? 8 : 16;\n    const px = x => pad + (x - X0)',
+         'const pad = narrow ? 8 : 16;\n    ctx.fillStyle = theme.ink; ctx.fillRect(pad, fs * 6, 8 + Math.random() * 12, 6);\n    const px = x => pad + (x - X0)'),
     ]),
     ('text below 12 px', 'L05', 'font size literal 10px', [
         ('assets/films/ch03.js', 'const text = (s, x, y, o) => kit.text(ctx, s, x, y, { px: fs, color: theme.ink, ...o });',
@@ -74,16 +74,16 @@ FAULTS = [
          '/* evidence label omitted */'),
     ]),
     ('raw TeX on the picture', 'L05', 'has raw TeX', [
-        ('assets/films/ch03.js', 'const text = (s, x, y, o) => kit.text(ctx, s, x, y, { px: fs, color: theme.ink, ...o });',
-         "const text = (s, x, y, o) => kit.text(ctx, s, x, y, { px: fs, color: theme.ink, ...o });\n    text('$x$', pad, fs * 3);"),
+        ('assets/films/ch03.js', 'const pad = narrow ? 8 : 16;\n    const px = x => pad + (x - X0)',
+         "const pad = narrow ? 8 : 16;\n    text('$x$', pad, fs * 3);\n    const px = x => pad + (x - X0)"),
     ]),
     ('text cut off', 'L05', 'is cut off', [
         ('assets/films/ch03.js', 'const text = (s, x, y, o) => kit.text(ctx, s, x, y, { px: fs, color: theme.ink, ...o });',
          "const text = (s, x, y, o) => kit.text(ctx, s, x, y, { px: fs, color: theme.ink, ...o });\n    text('past the edge', -30, fs * 3);"),
     ]),
     ('text on text', 'L05', 'overlaps', [
-        ('assets/films/ch03.js', 'const text = (s, x, y, o) => kit.text(ctx, s, x, y, { px: fs, color: theme.ink, ...o });',
-         "const text = (s, x, y, o) => kit.text(ctx, s, x, y, { px: fs, color: theme.ink, ...o });\n    text('one label', pad, fs * 4); text('another label', pad, fs * 4);"),
+        ('assets/films/ch03.js', 'const pad = narrow ? 8 : 16;\n    const px = x => pad + (x - X0)',
+         "const pad = narrow ? 8 : 16;\n    ctx.font = '700 ' + fs + 'px ' + ctx.filmFont; ctx.fillStyle = theme.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText('one label', pad, fs * 4); ctx.fillText('another label', pad, fs * 4);\n    const px = x => pad + (x - X0)"),
     ]),
     ('missing planned words', 'L07', "does not show '3 m/s'", [
         ('assets/films/ch04.js', "text('in: 3 m/s, 10 cm'", "text('in: 3 metres per second, 10 cm'"),

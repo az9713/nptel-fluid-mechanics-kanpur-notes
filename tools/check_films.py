@@ -13,7 +13,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 from build_book import ROOT, digest, original_body, read
 
@@ -1572,7 +1572,12 @@ def main():
             for width in (1280, 390):
                 where = f'{path.name[:10]} at {width} px'
                 page = open_page(path, width, where)
-                found = page.evaluate(PAGE_STATE)
+                try:
+                    found = page.evaluate(PAGE_STATE)
+                except PlaywrightError as error:
+                    failures.append(f'{where}: script error: {error}')
+                    page.context.close()
+                    continue
                 # A film of the map that is outside this run (a later phase, or not in --only) is checked by that run.
                 found['films'] = [f for f in found['films'] if f[0] in wanted or f[0] not in plans]
                 if sorted(map(tuple, found['films'])) != sorted((k, v['section']) for k, v in films.items()):
@@ -1582,25 +1587,35 @@ def main():
                 present = {k: v for k, v in films.items() if k in dict(found['films'])}
                 for fid, plan in present.items():
                     fail = lambda message, f=fid: failures.append(f'{where}, {f}: {message}')
-                    check_playback(page, fid, fail)
-                    check_controls(page, fid, fail)
-                    check_film(page, fid, plan, fail)
-                    if not args.font:   # the print picture is drawn at load, before the test font
-                        check_print(page, fid, plan, fail)
+                    try:
+                        check_playback(page, fid, fail)
+                        check_controls(page, fid, fail)
+                        check_film(page, fid, plan, fail)
+                        if not args.font:   # the print picture is drawn at load, before the test font
+                            check_print(page, fid, plan, fail)
+                    except PlaywrightError as error:
+                        failures.append(f'{where}, {fid}: script error: {error}')
                 page.context.close()
                 if not present:
                     continue
                 page = open_page(path, width, where + ', reduced motion', reduced_motion='reduce')
                 for fid, plan in present.items():
-                    check_stills(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
-                    if not args.font:
-                        check_print(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}, reduced motion: {message}'))
+                    try:
+                        check_stills(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                        if not args.font:
+                            check_print(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}, reduced motion: {message}'))
+                    except PlaywrightError as error:
+                        failures.append(f'{where}, {fid}: script error: {error}')
                 page.context.close()
                 for theme in () if args.skip_flash or args.font else ('light', 'dark'):
                     page = open_page(path, width, f'{where}, flash, {theme}', "localStorage.setItem('book-light', '%s')" % str(theme == 'light').lower())
                     for fid in present:
                         for fps in map(int, args.flash_fps.split(',')):
-                            r = page.evaluate(FLASH, [fid, fps])
+                            try:
+                                r = page.evaluate(FLASH, [fid, fps])
+                            except PlaywrightError as error:
+                                failures.append(f'{where}, {fid}: script error: {error}')
+                                continue
                             row = f'{fid} {width} {theme} {fps} fps: worst 341x256 window {100 * r["worst"]:.2f}% at {r["at"]:.2f} s, whole picture {100 * r["whole"]:.2f}% at {r["wholeAt"]:.2f} s'
                             print(row, flush=True)
                             flash_rows.append((fid, width, theme, fps, r))
@@ -1612,14 +1627,20 @@ def main():
                 for fid, plan in present.items():
                     other = next(i for i in re.findall(r'<h2 id="([^"]+)"', read(path)) if i != plan['section'])
                     page = open_page(path, width, where + ', two films', DUPLICATE % other)
-                    check_pair(page, fid, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                    try:
+                        check_pair(page, fid, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                    except PlaywrightError as error:
+                        failures.append(f'{where}, {fid}: script error: {error}')
                     page.context.close()
             # The plan designs for a picture of 278 px. A 312 px window gives that width.
             for fid, plan in films.items():
                 where = f'{path.name[:10]} with a 278 px picture'
                 page = open_page(path, 312, where)
-                if page.locator(f'#film-{fid}').count():
-                    check_film(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                try:
+                    if page.locator(f'#film-{fid}').count():
+                        check_film(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                except PlaywrightError as error:
+                    failures.append(f'{where}, {fid}: script error: {error}')
                 page.context.close()
             print(f'{path.name[:10]}: checked, films {sorted(films) or "none"}')
         browser.close()
