@@ -30,10 +30,17 @@ SHOWN = {
     'L06': [['(1, 1)', '√2'], ['1.65'], ['28.6°'], ['−0.05 s⁻¹', '−0.10 s⁻¹'], []],
     'L07': [['3 m/s', '10 cm', '2 m/s', '6 cm', '5 m'], [], [], [], ['9.12×10⁻⁴']],
     'L08': [[], ['0.4', '−0.300'], ['850', '998'], ['2.96', '552 s'], []],
+    'L25': [['Re = 1000', '0.0316'], ['0.0316'], [], []],
+    'L20': [['same shape'], ['same speed'], ['speed ratio', 'Reynolds numbers'], ['time ratio', 'faster clock']],
+    'L28': [['Unit strength', '2π'], ['zero'], ['2π'], ['2π', 'zero']],
+    'L29': [[], [], [], ['(2, 1)', '0.032615', '0.008038', '0.002002', '0.000500']],
+    'L26': [['solid disk'], ['free vortex', 'r > 0'], ['shear flow'], ['vorticity']],
+    'L27': [['a = 0.50', '(1, 0.50)'], ['−0.50', '1.00 m²/s'], ['square grid'], ['corner']],
+    'X26': [['ideal vortex', 'c = 1', '2π'], ['constant density', 'conservative body force'], ['viscous vortex', 'Lamb–Oseen'], ['side by side']],
 }
 # Labels that the storyboard requires, with the film times at which they must be visible.
 ALWAYS = {'L05': [('slow motion', 0, 68)], 'X05': [('flow time', 0, 62)], 'L06': [('shear rate 0.1', 0, 66)],
-          'L07': [('time compressed', 59, 70)], 'L08': [('time compressed', 43, 55.5)], 'L22': [('time is compressed', 55, 110), ('view moves with the mean flow', 79.5, 95)]}
+          'L07': [('time compressed', 59, 70)], 'L08': [('time compressed', 43, 55.5)], 'L22': [('time is compressed', 55, 110), ('view moves with the mean flow', 79.5, 95)], 'L26': [('slow motion', 28, 40.5), ('slow motion', 42, 52)]}
 
 # Record each text that a film draws: string, size, opacity and box in CSS pixels.
 RECORD = '''(() => {
@@ -128,8 +135,440 @@ def accepted_bodies():
     return sources
 
 
+# Chapter 12 films (L25): number checks.
+def _ch12_blasius_topfer(step=2e-3, end=14.0):
+    """A different method from the film: Toepfer's scaling with one integration, no shooting.
+    Integrate g''' + g g''/2 = 0 with g(0) = g'(0) = 0, g''(0) = 1 by the explicit midpoint (second-order) rule.
+    If g'(inf) = lam, then F(eta) = c g(c eta) with c = lam^(-1/2) solves the Blasius problem, and F''(0) = lam^(-3/2)."""
+    y, rows = [0.0, 0.0, 1.0], [(0.0, 0.0)]
+    rate = lambda v: (v[1], v[2], -0.5 * v[0] * v[2])
+    n = round(end / step)
+    for i in range(n):
+        k1 = rate(y)
+        mid = [a + step / 2 * b for a, b in zip(y, k1)]
+        y = [a + step * b for a, b in zip(y, rate(mid))]
+        rows.append(((i + 1) * step, y[1]))
+    lam = y[1]
+    return lam, rows
+
+
+def _ch12_scaled(step):
+    lam, rows = _ch12_blasius_topfer(step)
+    c = lam ** -0.5
+    # F'(eta) = c^2 g'(c eta)
+    def fprime(eta):
+        z = c * eta / step
+        i = int(z)
+        return c * c * (rows[i][1] + (rows[i + 1][1] - rows[i][1]) * (z - i))
+    lo, hi = 4.0, 6.0
+    for _ in range(60):   # bisection for F' = 0.99
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if fprime(mid) < 0.99 else (lo, mid)
+    return lam ** -1.5, (lo + hi) / 2, fprime
+
+
+def numbers_ch12(fid, numbers):
+    if fid != 'L25':
+        return ['no number check is written for this film']
+    bad = []
+    # Planned number: layer scale / length = Re^(-1/2), by logarithms instead of a square root.
+    for re, scale, stretch in zip(numbers['reynolds'], numbers['scale'], numbers['stretch']):
+        mine = math.exp(-0.5 * math.log(re))
+        if abs(scale - mine) > 1e-12 or abs(stretch * mine - 1) > 1e-12:
+            bad.append(f'scale at Re {re}: film {scale}, check {mine}')
+    if numbers['reynolds'] != [1000, 10000, 100000] or round(numbers['scale'][0], 4) != 0.0316:
+        bad.append(f'Reynolds numbers {numbers["reynolds"]} or scale {numbers["scale"][0]}, plan 0.0316 at Re = 1000')
+    # The profile: Toepfer scaling, midpoint rule at two steps, Richardson extrapolation.
+    a1, e1, f1 = _ch12_scaled(2e-3)
+    a2, e2, f2 = _ch12_scaled(1e-3)
+    a, eta99 = (4 * a2 - a1) / 3, (4 * e2 - e1) / 3
+    for key, film, mine, tol in (('wall_slope', numbers['wall_slope'], a, 1e-7), ('eta99', numbers['eta99'], eta99, 1e-4)):
+        if abs(film - mine) > tol:
+            bad.append(f'{key}: film {film}, check {mine}')
+    # Chapter 16 (#similarity) values and the textbook value 0.332.
+    if abs(numbers['wall_slope'] - 0.332057336) > 1e-8 or round(numbers['wall_slope'], 3) != 0.332:
+        bad.append(f'wall_slope {numbers["wall_slope"]}, chapter 16 0.332057336')
+    if abs(numbers['eta99'] - 4.909997) > 1e-4:
+        bad.append(f'eta99 {numbers["eta99"]}, chapter 16 4.909997')
+    if abs(numbers['displacement'] - 1.7207887) > 1e-5:
+        bad.append(f'displacement {numbers["displacement"]}, chapter 16 1.7207887')
+    for eta, film in zip(range(1, 6), numbers['fprime_at_1_to_5']):
+        mine = (4 * f2(eta) - f1(eta)) / 3
+        if abs(film - mine) > 1e-6:
+            bad.append(f"F'({eta}): film {film}, check {mine}")
+    return bad
+
+
+# Chapter 10 films (L20): number checks.
+def _ch10_taylor_green(U, L, nu, rho=1000.0):
+    k = math.pi / L
+    F = lambda t: math.exp(-2 * nu * k * k * t)
+    u = lambda x, y, t: U * math.sin(k * x) * math.cos(k * y) * F(t)
+    v = lambda x, y, t: -U * math.cos(k * x) * math.sin(k * y) * F(t)
+    p = lambda x, y, t: rho * U * U / 4 * (math.cos(2 * k * x) + math.cos(2 * k * y)) * F(t) ** 2
+    return u, v, p
+
+
+def _ch10_residuals(U, L, nu, rho=1000.0):
+    """Largest finite-difference residual of continuity and x/y momentum, relative to the size of U ∂u/∂x."""
+    u, v, p = _ch10_taylor_green(U, L, nu, rho)
+    hx, ht, worst = L * 1e-4, (L / U) * 1e-4, 0.0
+    d = lambda f, x, y, t, i: ((f(x + hx, y, t) - f(x - hx, y, t)) if i == 0 else (f(x, y + hx, t) - f(x, y - hx, t)) if i == 1 else (f(x, y, t + ht) - f(x, y, t - ht))) / (2 * (ht if i == 2 else hx))
+    lap = lambda f, x, y, t: (f(x + hx, y, t) + f(x - hx, y, t) + f(x, y + hx, t) + f(x, y - hx, t) - 4 * f(x, y, t)) / hx ** 2
+    scale = U * U / L
+    for x, y in ((0.13 * L, 0.71 * L), (0.62 * L, 1.37 * L), (1.81 * L, 0.29 * L)):
+        for t in (0.0, 0.7 * L / U, 3.1 * L / U):
+            cont = d(u, x, y, t, 0) + d(v, x, y, t, 1)
+            mx = d(u, x, y, t, 2) + u(x, y, t) * d(u, x, y, t, 0) + v(x, y, t) * d(u, x, y, t, 1) + d(p, x, y, t, 0) / rho - nu * lap(u, x, y, t)
+            my = d(v, x, y, t, 2) + u(x, y, t) * d(v, x, y, t, 0) + v(x, y, t) * d(v, x, y, t, 1) + d(p, x, y, t, 1) / rho - nu * lap(v, x, y, t)
+            worst = max(worst, abs(cont) / (U / L), abs(mx) / scale, abs(my) / scale)
+    return worst
+
+
+def _ch10_rk4_steady(start, sigma, steps=6000):
+    """Steady cellular flow in eddy widths: u = sin πξ cos πη, v = −cos πξ sin πη."""
+    f = lambda x, y: (math.sin(math.pi * x) * math.cos(math.pi * y), -math.cos(math.pi * x) * math.sin(math.pi * y))
+    (x, y), h = start, sigma / steps
+    for _ in range(steps):
+        k1 = f(x, y); k2 = f(x + h / 2 * k1[0], y + h / 2 * k1[1]); k3 = f(x + h / 2 * k2[0], y + h / 2 * k2[1]); k4 = f(x + h * k3[0], y + h * k3[1])
+        x += h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]); y += h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1])
+    return x, y
+
+
+def _ch10_particle(U, L, nu, start, t_end, steps=20000):
+    """A dye point in the decaying dimensional flow, by Runge-Kutta steps in real time."""
+    u, v, _ = _ch10_taylor_green(U, L, nu)
+    (x, y), h, t = start, t_end / steps, 0.0
+    f = lambda x, y, t: (u(x, y, t), v(x, y, t))
+    for _ in range(steps):
+        k1 = f(x, y, t); k2 = f(x + h / 2 * k1[0], y + h / 2 * k1[1], t + h / 2); k3 = f(x + h / 2 * k2[0], y + h / 2 * k2[1], t + h / 2); k4 = f(x + h * k3[0], y + h * k3[1], t + h)
+        x += h / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]); y += h / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1]); t += h
+    return x, y
+
+
+def numbers_ch10(fid, numbers):
+    if fid != 'L20':
+        return ['no number check is written for this film']
+    bad = []
+    nu, Lp, Up = 1.0e-6, 0.10, 1.0e-3
+    # Reynolds equality solved for the model speed by bisection (not by the ratio formula).
+    Lm = numbers['L_large'] * numbers['lambda_L']
+    lo, hi = 0.0, 1.0
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if mid * Lm / nu < Up * Lp / nu else (lo, mid)
+    Um = (lo + hi) / 2
+    want = {'nu': nu, 'L_large': Lp, 'U_large': Up, 'lambda_L': 0.5, 'L_small': 0.05, 'Re_large': 100, 'Re_small_same_speed': 50,
+            'lambda_U': Um / Up, 'U_small': Um, 'Re_small_matched': Um * Lm / nu, 'time_unit_large_s': Lp / Up, 'time_unit_small_s': Lm / Um,
+            'decay_time_large_s': 506.6, 'decay_time_small_s': 126.65, 'force_ratio_10_11': 1.0}
+    places = {'decay_time_large_s': 0.06, 'decay_time_small_s': 0.006}
+    for key, value in want.items():
+        if abs(numbers[key] - value) > places.get(key, 1e-9 * max(1, abs(value))):
+            bad.append(f'number {key}: film {numbers[key]}, check {value}')
+    if abs(numbers['lambda_U'] - 2) > 1e-9:
+        bad.append(f'lambda_U {numbers["lambda_U"]}, plan 2')
+    # Time ratio by following one dye point in both flows: the small one must reach the same scaled place in 1/4 of the time.
+    start = (0.5 + 0.3, 0.5)
+    for t_large in (200.0, 700.0):
+        xp, yp = _ch10_particle(Up, Lp, nu, (start[0] * Lp, start[1] * Lp), t_large)
+        xm, ym = _ch10_particle(Um, Lm, nu, (start[0] * Lm, start[1] * Lm), t_large * numbers['lambda_t'])
+        if math.hypot(xp / Lp - xm / Lm, yp / Lp - ym / Lm) > 1e-6:
+            bad.append(f'time ratio: positions differ at {t_large} s: {xp / Lp, yp / Lp} and {xm / Lm, ym / Lm}')
+    if abs(numbers['lambda_t'] - 0.25) > 1e-12:
+        bad.append(f'lambda_t {numbers["lambda_t"]}, plan 1/4')
+    # Taylor-Green formula from memory: substitute it into the Navier-Stokes equations.
+    for U, L in ((Up, Lp), (Um, Lm), (Up, Lm)):
+        r = _ch10_residuals(U, L, nu)
+        if r > 1e-5:
+            bad.append(f'Navier-Stokes residual {r:.2e} for U = {U}, L = {L}')
+    # Closed-form (Jacobi elliptic) dye positions against Runge-Kutta steps in the steady field.
+    for case in numbers['orbit_test']:
+        x, y = _ch10_rk4_steady(case['start'], case['sigma'])
+        if math.hypot(x - case['at'][0], y - case['at'][1]) > 1e-6:
+            bad.append(f'orbit from {case["start"]}: film {case["at"]}, Runge-Kutta {(x, y)}')
+    # The reduced time: the decaying flow at time t equals the steady flow at (1 - e^(-2 nu k^2 t)) / (2 nu k^2).
+    t_end = 300.0
+    xd, yd = _ch10_particle(Up, Lp, nu, (start[0] * Lp, start[1] * Lp), t_end)
+    a = 2 * nu * (math.pi / Lp) ** 2
+    xs, ys = _ch10_rk4_steady(start, (1 - math.exp(-a * t_end)) / a * Up / Lp)
+    if math.hypot(xd / Lp - xs, yd / Lp - ys) > 1e-6:
+        bad.append('the reduced-time rule fails')
+    return bad
+
+
+# Chapter 14 films (L28, L29): number checks.
+def _ch14_loop(L, n=20000):
+    """Points of the film's loop: R(s) = r (1 + a3 cos(3s + 0.7) + a2 sin 2s) around (cx, cy)."""
+    pts = []
+    for i in range(n):
+        s = 2 * math.pi * i / n
+        R = L['r'] * (1 + L['a3'] * math.cos(3 * s + 0.7) + L['a2'] * math.sin(2 * s))
+        pts.append((L['cx'] + R * math.cos(s), L['cy'] + R * math.sin(s)))
+    return pts
+
+
+def _ch14_winding_angle(L):
+    """Change of the polar angle of a point that goes once around the loop (a different method from the film's quadrature)."""
+    pts = _ch14_loop(L)
+    total = 0.0
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
+        total += math.atan2(x0 * y1 - y0 * x1, x0 * x1 + y0 * y1)
+    return total
+
+
+def numbers_ch14(fid, numbers):
+    bad = []
+    if fid == 'L28':   # outflow of the source = k Δθ (14.7, 14.8); circulation of the vortex = γ Δθ (chapter text below 14.9)
+        k = gamma = 1.0
+        if numbers['strength'] != 1 or abs(numbers['inside'] - 2 * math.pi) > 1e-12 or numbers['outside'] != 0:
+            bad.append(f'strength or planned values: {numbers["strength"]}, {numbers["inside"]}, {numbers["outside"]}')
+        items = [(m['loop'], m['value'], k, 2 * math.pi) for m in numbers['source_outflow']]
+        items.append((numbers['beside_outflow']['loop'], numbers['beside_outflow']['value'], k, 0.0))
+        want = {'large': 2 * math.pi, 'small': 2 * math.pi, 'irregular': 2 * math.pi, 'centred': 2 * math.pi, 'off_centre': 0.0}
+        items += [(m['loop'], m['value'], gamma, want[m['name']]) for m in numbers['vortex_circulation']]
+        for loop, film, strength, plan in items:
+            mine = strength * _ch14_winding_angle(loop)
+            if abs(film - mine) > 1e-6 or abs(mine - plan) > 1e-9:
+                bad.append(f'loop {loop}: film {film}, check {mine}, plan {plan}')
+        b = numbers['beside_outflow']
+        L = b['loop']
+        subtended = 2 * math.asin(L['r'] / math.hypot(L['cx'], L['cy']))   # inflow of a circle beside the source = k × angle it subtends
+        # The film splits the flux by sign; the kink at the two sign changes makes the trapezoidal rule second order there.
+        if abs(b['in'] - k * subtended) > 1e-4:
+            bad.append(f'inflow beside the source: film {b["in"]}, check {k * subtended}')
+        if len(numbers['vortex_circulation']) != 5:
+            bad.append('vortex loops missing')
+        return bad
+    if fid == 'L29':   # central differences of the potentials (14.16) and (14.18), and the closed form (14.22)
+        m, (x, y), d = 1.0, (2.0, 1.0), 1e-4
+        def phi_pair(q, a, x, y):
+            return q / (2 * math.pi) * math.log(math.hypot(x + a, y) / math.hypot(x - a, y))
+        def phi_doublet(x, y):
+            return m * x / (x * x + y * y)
+        def grad(f):   # fourth-order central differences
+            gx = (-f(x + 2 * d, y) + 8 * f(x + d, y) - 8 * f(x - d, y) + f(x - 2 * d, y)) / (12 * d)
+            gy = (-f(x, y + 2 * d) + 8 * f(x, y + d) - 8 * f(x, y - d) + f(x, y - 2 * d)) / (12 * d)
+            return gx, gy
+        ud, vd = grad(phi_doublet)
+        want = [0.032615, 0.008038, 0.002002, 0.000500]
+        if numbers['half_separations'] != [0.4, 0.2, 0.1, 0.05] or numbers['m'] != 1 or numbers['probe'] != [2, 1]:
+            bad.append(f'inputs {numbers["half_separations"]}, {numbers["m"]}, {numbers["probe"]}')
+        for a, q, film, plan in zip(numbers['half_separations'], numbers['strengths'], numbers['errors'], want):
+            if abs(q - math.pi * m / a) > 1e-9:
+                bad.append(f'strength at a = {a}: film {q}, check {math.pi * m / a}')
+            u, v = grad(lambda x, y: phi_pair(math.pi * m / a, a, x, y))
+            mine = math.hypot(u - ud, v - vd) / math.hypot(ud, vd)
+            closed = a * a / abs(complex(x, y) ** 2 - a * a)
+            if abs(film - mine) > 1e-9 or abs(film - closed) > 1e-12 or round(mine, 6) != plan:
+                bad.append(f'error at a = {a}: film {film}, differences {mine}, (14.22) {closed}, plan {plan}')
+        return bad
+    return ['no number check is written for this film']
+
+
+# Chapter 13 films (L26, L27, X26): number checks.
+def _ch13_rk4(f, p, dt, n):
+    x, y = p
+    for _ in range(n):
+        k1 = f(x, y); k2 = f(x + dt / 2 * k1[0], y + dt / 2 * k1[1]); k3 = f(x + dt / 2 * k2[0], y + dt / 2 * k2[1]); k4 = f(x + dt * k3[0], y + dt * k3[1])
+        x, y = x + dt / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]), y + dt / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1])
+    return x, y
+
+
+def _ch13_arm_rate(f, centre, direction, d=1e-4, dt=1e-3):
+    """Turning rate of a short material line: carry its two ends with RK4 for a short time, then measure the angle."""
+    (cx, cy), (ex, ey) = centre, direction
+    a = _ch13_rk4(f, (cx - d * ex, cy - d * ey), dt / 10, 10)
+    b = _ch13_rk4(f, (cx + d * ex, cy + d * ey), dt / 10, 10)
+    turned = math.atan2(b[1] - a[1], b[0] - a[0]) - math.atan2(ey, ex)
+    return ((turned + math.pi) % (2 * math.pi) - math.pi) / dt
+
+
+def _ch13_curl(f, x, y, d=1e-5):
+    return (f(x + d, y)[1] - f(x - d, y)[1]) / (2 * d) - (f(x, y + d)[0] - f(x, y - d)[0]) / (2 * d)
+
+
+def _ch13_x26_omega(r, s, c=1.0, nu=0.05, age0=0.5, ideal=False):
+    """Angular speed V_theta / r of the X26 flows at radius r and flow time s."""
+    return c / (r * r) * (1.0 if ideal else 1 - math.exp(-r * r / (4 * nu * (age0 + s))))
+
+
+def _ch13_x26_angle(r, s, ideal, n=2000):
+    """Angle turned by a particle that stays at radius r, from flow time 0 to s: Simpson's rule in time."""
+    if ideal:
+        return s / (r * r)
+    h = s / n
+    return h / 3 * sum((1 if k in (0, n) else 4 if k % 2 else 2) * _ch13_x26_omega(r, k * h, ideal=False) for k in range(n + 1))
+
+
+def _ch13_x26_velocity(x, y, s, nu=0.05, age0=0.5):
+    """The Lamb-Oseen velocity of the film in Cartesian form."""
+    r2 = x * x + y * y
+    f = (1 - math.exp(-r2 / (4 * nu * (age0 + s)))) / r2
+    return -f * y, f * x
+
+
+def _ch13_x26_gamma(s, ideal, cx=0.5, R=1.5, m=4000):
+    """Circulation of the material loop: Γ = ∮ r V_theta dθ in the loop label λ, periodic trapezoid rule.
+    Each particle keeps its radius; its angle is θ0(λ) + A(r(λ), s), A from _ch13_x26_angle. dA/dr by central differences."""
+    total, d = 0.0, 1e-5
+    for k in range(m):
+        lam = 2 * math.pi * k / m
+        x, y, dx, dy = cx + R * math.cos(lam), R * math.sin(lam), -R * math.sin(lam), R * math.cos(lam)
+        r = math.hypot(x, y)
+        dr, dtheta0 = (x * dx + y * dy) / r, (x * dy - y * dx) / (r * r)
+        dA = (_ch13_x26_angle(r + d, s, ideal, 200) - _ch13_x26_angle(r - d, s, ideal, 200)) / (2 * d)
+        rv = 1.0 if ideal else 1 - math.exp(-r * r / (4 * 0.05 * (0.5 + s)))
+        total += rv * (dtheta0 + dA * dr) * 2 * math.pi / m
+    return total
+
+
+def numbers_ch13(fid, numbers):
+    bad = []
+
+    def near(key, film, mine, want, tol=1e-6):
+        film, mine, want = ([v] if not isinstance(v, list) else v for v in (film, mine, want))
+        for a, b, c in zip(film, mine, want):
+            if abs(a - b) > tol or abs(b - c) > max(tol, 5e-3 * abs(c)):
+                bad.append(f'number {key}: film {film}, check {mine}, plan {want}')
+                return
+
+    if fid == 'L26':
+        om0, c, U, h = 0.25, 1.0, 1.0, 0.5
+        rigid = lambda x, y: (-om0 * y, om0 * x)
+        vortex = lambda x, y: (-c * y / (x * x + y * y), c * x / (x * x + y * y))
+        shear = lambda x, y: (U * (1 + y / h) / 2, 0.0)
+        near('rigid_vorticity', numbers['rigid_vorticity'], _ch13_curl(rigid, 1.3, -0.4), 0.5, 1e-5)
+        near('rigid_arm_rates', numbers['rigid_arm_rates'], [_ch13_arm_rate(rigid, (2, 0), (1, 0)), _ch13_arm_rate(rigid, (2, 0), (0, 1))], [0.25, 0.25], 1e-4)
+        # free vortex: finite-difference curl at r = 1 and r = 2 (two directions), and (13.4) by differences of r F
+        polar = lambda F, r, d=1e-5: ((r + d) * F(r + d) - (r - d) * F(r - d)) / (2 * d) / r
+        mine = [_ch13_curl(vortex, 1, 0), _ch13_curl(vortex, 0, 2)]
+        if max(abs(v) for v in mine + [polar(lambda r: c / r, 1), polar(lambda r: c / r, 2)]) > 1e-5 or max(map(abs, numbers['vortex_vorticity_r1_r2'])) > 1e-12:
+            bad.append(f'free vortex vorticity: film {numbers["vortex_vorticity_r1_r2"]}, check {mine}, plan 0 for r > 0')
+        near('vortex_speed_r1_r2', numbers['vortex_speed_r1_r2'], [math.hypot(*vortex(1, 0)), math.hypot(*vortex(0, 2))], [1, 0.5])
+        near('vortex_arm_rates', numbers['vortex_arm_rates'], [_ch13_arm_rate(vortex, (2, 0), (1, 0)), _ch13_arm_rate(vortex, (2, 0), (0, 1))], [-0.25, 0.25], 1e-4)
+        near('rigid polar (13.4)', [numbers['rigid_vorticity']], [polar(lambda r: om0 * r, 1.7)], [0.5], 1e-5)
+        near('shear_vorticity', numbers['shear_vorticity'], _ch13_curl(shear, 0.3, 0.1), -1.0, 1e-5)
+        near('shear_rotation', numbers['shear_rotation'], _ch13_curl(shear, 0.3, 0.1) / 2, -0.5, 1e-5)
+        near('shear_arm_rates', numbers['shear_arm_rates'], [_ch13_arm_rate(shear, (0, 0), (0, 1)), _ch13_arm_rate(shear, (0, 0), (1, 0))], [-1.0, 0.0], 1e-3)
+        near('path_speed', numbers['path_speed'], [math.hypot(*rigid(2, 0)), math.hypot(*vortex(2, 0)), shear(0, 0)[0]], [0.5, 0.5, 0.5])
+        return bad
+    if fid == 'L27':
+        a, d = 0.5, 1e-6
+        phi = lambda x, y: a * (x * x - y * y) / 2
+        psi = lambda x, y: a * x * y
+        grad = lambda f, x, y: ((f(x + d, y) - f(x - d, y)) / (2 * d), (f(x, y + d) - f(x, y - d)) / (2 * d))
+        vx, vy = grad(phi, 1, 0.5)
+        near('velocity', numbers['velocity'], [vx, vy], [0.5, -0.25], 1e-6)
+        # slopes of the level curves from implicit differentiation of the finite-difference gradients
+        gp, gs = grad(phi, 1, 0.5), grad(psi, 1, 0.5)
+        near('slope_equipotential', numbers['slope_equipotential'], -gp[0] / gp[1], 2, 1e-5)
+        near('slope_streamline', numbers['slope_streamline'], -gs[0] / gs[1], -0.5, 1e-5)
+        near('slope_product', numbers['slope_product'], (-gp[0] / gp[1]) * (-gs[0] / gs[1]), -1, 1e-5)
+        # (13.19): grad phi . grad psi = 0 at several points, and grad psi = (-V_y, V_x)
+        for x, y in ((0.3, 0.9), (1.7, 0.2), (1, 0.5)):
+            p1, p2 = grad(phi, x, y), grad(psi, x, y)
+            if abs(p1[0] * p2[0] + p1[1] * p2[1]) > 1e-6 or abs(p2[0] + p1[1]) > 1e-6 or abs(p2[1] - p1[0]) > 1e-6:
+                bad.append(f'(13.19) fails at ({x}, {y})')
+        # flux: trapezoid quadrature of the inward speed on the top edge and the outward speed on the right edge
+        n = 2000
+        top = sum((-grad(phi, 2 * i / n, 1)[1] - grad(phi, 2 * (i + 1) / n, 1)[1]) / 2 * 2 / n for i in range(n))
+        right = sum((grad(phi, 2, i / n)[0] + grad(phi, 2, (i + 1) / n)[0]) / 2 / n for i in range(n))
+        near('flux_top', numbers['flux_top'], top, 1.0, 1e-6)
+        near('flux_right', numbers['flux_right'], right, 1.0, 1e-6)
+        # (13.20): dW/dzeta along x by finite differences equals V_x - i V_y
+        W = lambda x, y: complex(phi(x, y), psi(x, y))
+        dW = (W(1 + d, 0.5) - W(1 - d, 0.5)) / (2 * d)
+        near('dW_dzeta', numbers['dW_dzeta'], [dW.real, dW.imag], [vx, -vy], 1e-6)
+        # corner: the direction of phi = 0 from the walls, by bisection on the angle
+        lo, hi = 0.01, 1.5
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if phi(math.cos(mid), math.sin(mid)) > 0 else (lo, mid)
+        near('corner_angle_deg', numbers['corner_angle_deg'], math.degrees(lo), 45, 1e-6)
+        # the bent grid: angle between the images of small phi and psi steps, with complex arithmetic
+        def angle(p, f=0.1875, s=0.25, e=1e-6):
+            z = lambda w: 4 ** (1 - p) * w ** p + (2 * p - 1) / 4
+            u, v = z(complex(f + e, s)) - z(complex(f, s)), z(complex(f, s + e)) - z(complex(f, s))
+            return math.degrees(math.acos((u.real * v.real + u.imag * v.imag) / abs(u) / abs(v)))
+        near('grid_angle_deg', numbers['grid_angle_deg'], [angle(p) for p in (1, 0.75, 0.5)], [90, 90, 90], 1e-3)
+        z = 4 ** 0.5 * complex(phi(1, 0.5), psi(1, 0.5)) ** 0.5
+        if abs(z - complex(1, 0.5)) > 1e-12:
+            bad.append(f'p = 1/2 does not give W = a zeta^2 / 2: {z}')
+        return bad
+    if fid == 'X26':
+        c, nu, age0, cx, R = 1.0, 0.05, 0.5, 0.5, 1.5
+        if (numbers['c'], numbers['nu'], numbers['age0'], numbers['loop']['cx'], numbers['loop']['r']) != (c, nu, age0, cx, R):
+            bad.append(f'X26 constants {numbers["c"]}, {numbers["nu"]}, {numbers["age0"]}, {numbers["loop"]}')
+        near('gamma_free_vortex', numbers['gamma_free_vortex'], _ch13_x26_gamma(0, True), 2 * math.pi, 1e-9)
+        # markers: each particle keeps its radius; its angle comes from quadrature in time, not from RK4 steps in x and y
+        n = numbers['markers']
+        for p in numbers['probes']:
+            lam = 2 * math.pi * p['i'] / n
+            x, y = cx + R * math.cos(lam), R * math.sin(lam)
+            r, a0 = math.hypot(x, y), math.atan2(y, x)
+            for kind in ('ideal', 'viscous'):
+                a = a0 + _ch13_x26_angle(r, numbers['flow_end'], kind == 'ideal')
+                if math.hypot(p[kind][0] - r * math.cos(a), p[kind][1] - r * math.sin(a)) > 1e-5:
+                    bad.append(f'X26 marker {p["i"]} ({kind}): film {p[kind]}, check {(r * math.cos(a), r * math.sin(a))}')
+        # circulation of the material loop by the Lagrangian form, against the film's Simpson sums on the polygon
+        for s, gi, gv in zip(numbers['times'], numbers['gamma_ideal'], numbers['gamma_viscous']):
+            near(f'gamma_ideal at {s} s', gi, _ch13_x26_gamma(s, True), 2 * math.pi, 1e-5)
+            mine = _ch13_x26_gamma(s, False)
+            if abs(gv - mine) > 1e-3:
+                bad.append(f'number gamma_viscous at {s} s: film {gv}, check {mine}')
+        if [round(g, 2) for g in numbers['gamma_viscous']] != [6.28, 5.09, 3.86, 3.07]:
+            bad.append(f'gamma_viscous {numbers["gamma_viscous"]}, plan 6.28 falling to 3.07')
+        # centred circles: closed form 2πc (1 − exp(−r²/(4ν(t0 + s))))
+        for case in numbers['circle_test']:
+            want = 2 * math.pi * c * (1 - math.exp(-case['r'] ** 2 / (4 * nu * (age0 + case['s']))))
+            if abs(case['value'] - want) > 1e-4:   # the polygon of 900 points is inscribed in the circle
+                bad.append(f'X26 circle r = {case["r"]}: film {case["value"]}, closed form {want}')
+        near('core_radius', numbers['core_radius'], [math.sqrt(4 * nu * age0), math.sqrt(4 * nu * (age0 + 15))], [0.3162, 1.7607], 1e-9)
+        # Lamb-Oseen from memory: substitute it into the equations. Vorticity by finite differences of the velocity,
+        # then ω_t + u ω_x + v ω_y − ν ∇²ω = 0, div V = 0, ω = c/(2ν(t0 + s)) exp(−r²/(4ν(t0 + s))), and the azimuthal
+        # momentum equation ∂V/∂t = ν (V'' + V'/r − V/r²).
+        h = 1e-4
+        def omega(x, y, s):
+            return ((_ch13_x26_velocity(x + h, y, s)[1] - _ch13_x26_velocity(x - h, y, s)[1]) - (_ch13_x26_velocity(x, y + h, s)[0] - _ch13_x26_velocity(x, y - h, s)[0])) / (2 * h)
+        for x, y in ((0.3, 0.1), (0.5, -0.6), (1.1, 0.9)):
+            for s in (0.0, 4.0, 14.0):
+                age = age0 + s
+                k, kt = 0.05 * math.sqrt(4 * nu * age), 0.02 * age
+                u, v = _ch13_x26_velocity(x, y, s)
+                w = omega(x, y, s)
+                # fourth-order central differences: f' = (8(f1 − f−1) − (f2 − f−2)) / 12k, f'' = (16(f1 + f−1) − (f2 + f−2) − 30 f0) / 12k²
+                gx = [omega(x + j * k, y, s) for j in (-2, -1, 1, 2)]
+                gy = [omega(x, y + j * k, s) for j in (-2, -1, 1, 2)]
+                gt = [omega(x, y, s + j * kt) for j in (-2, -1, 1, 2)]
+                first = lambda g, step: (8 * (g[2] - g[1]) - (g[3] - g[0])) / (12 * step)
+                second = lambda g, step: (16 * (g[2] + g[1]) - (g[3] + g[0]) - 30 * w) / (12 * step * step)
+                wt, wx, wy, lap = first(gt, kt), first(gx, k), first(gy, k), second(gx, k) + second(gy, k)
+                scale = abs(wt) + math.hypot(u, v) * math.hypot(wx, wy) + nu * abs(lap)
+                closed = c / (2 * nu * age) * math.exp(-(x * x + y * y) / (4 * nu * age))
+                div = ((_ch13_x26_velocity(x + h, y, s)[0] - _ch13_x26_velocity(x - h, y, s)[0]) + (_ch13_x26_velocity(x, y + h, s)[1] - _ch13_x26_velocity(x, y - h, s)[1])) / (2 * h)
+                if abs(wt + u * wx + v * wy - nu * lap) > 1e-4 * scale + 1e-6 or abs(w - closed) > 1e-4 * max(1, closed) or abs(div) > 1e-5:
+                    bad.append(f'X26 Lamb-Oseen residual at ({x}, {y}, {s}): {wt + u * wx + v * wy - nu * lap:.2e}, ω {w:.5f} vs {closed:.5f}, div {div:.1e}')
+        for r in (0.4, 1.0, 1.7):
+            for s in (1.0, 9.0):
+                V = lambda r, s: c / r * (1 - math.exp(-r * r / (4 * nu * (age0 + s))))
+                d = 1e-3
+                res = (V(r, s + d) - V(r, s - d)) / (2 * d) - nu * ((V(r + d, s) - 2 * V(r, s) + V(r - d, s)) / d ** 2 + (V(r + d, s) - V(r - d, s)) / (2 * d * r) - V(r, s) / r ** 2)
+                if abs(res) > 1e-5:
+                    bad.append(f'X26 azimuthal momentum residual {res:.2e} at r = {r}, s = {s}')
+        return bad
+    return ['no number check is written for this film']
+
+
 def check_numbers(fid, numbers):
     """Calculate the planned numbers again, with a different method where that is possible."""
+    if fid in ('L26', 'L27', 'X26'):
+        return numbers_ch13(fid, numbers)
+    if fid in ('L28', 'L29'):
+        return numbers_ch14(fid, numbers)
+    if fid in ('L20',):
+        return numbers_ch10(fid, numbers)
+    if fid in ('L25',):
+        return numbers_ch12(fid, numbers)
     if fid == 'L05':
         n, length = 200000, 0.030
         speed = [8e-4 / (math.pi * (0.016 - 0.4 * length * i / n) ** 2) for i in range(n + 1)]
