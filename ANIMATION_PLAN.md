@@ -25,7 +25,7 @@ Status: plan only. No film is built.
 | # | Decision | Recommendation | Alternative |
 |---|---|---|---|
 | A | Code-drawn films or MP4 files? | Code-drawn (section 3). | MP4 files, made from the same code. |
-| B | How does a film start? | It plays one time, without sound, when it comes into view. A Pause button is always visible. | The reader clicks Play. |
+| B | How does a film start? | It plays one time, without sound, when it comes into view. The Play/Pause and Replay buttons are below the picture and never cover it. A film plays by itself only while its Pause button is in view. | The reader clicks Play. |
 | C | Is there a voice? | No. Use captions first. Add a voice later if the pilot needs it. | Record or generate narration for 38 films. |
 | D | How real is the turbulence picture in L22? | A drawn illustration that obeys measured facts. The film shows the label "Illustration". | A three-dimensional simulation, computed offline. Use this if the pilot picture does not look like turbulence to the reviewer. |
 
@@ -94,7 +94,7 @@ Earlier tests on a scratch copy of chapter 3 gave these limits:
 ## 5. Player rules
 
 1. Reserve the picture height at load, so that the text does not move.
-2. Start a film when 60% of the picture is visible. Pause it when it leaves the view. Play only one film at a time.
+2. Start a film when 60% of the picture and all of the button row below it are visible. Pause it when either one leaves the view. Play only one film at a time. On a window that is too short for both, the reader clicks Play.
 3. When the system requests reduced motion, do not start the film. Show one still picture for each beat with its caption.
 4. In print, show the final still picture and the transcript. Hide the buttons.
 5. Read the theme colours from the CSS variables. Draw again when the theme or text size changes.
@@ -855,7 +855,7 @@ L22 is in the pilot because it has the most scenes and the most difficult pictur
 |---|---|
 | A drawn turbulence picture looks like data. | Show the label "Illustration" during the whole film. Put the sources in the transcript. |
 | A film needs more than one viewing. | Keep one idea in each beat. Keep the caption limit. Use Replay. |
-| A self-starting film disturbs a reader. | It plays one time without sound. Pause is always visible. Reduced motion stops it. |
+| A self-starting film disturbs a reader. | It plays one time without sound. It plays by itself only while the Pause button below the picture is in view. Reduced motion stops it. |
 | 38 films take a long time to build. | Phases 1 and 2 give 18 films for the abstract concepts. The plan has value if the work stops there. |
 | A push to `main` publishes the site. | Build on a branch. |
 | Git shows `assets/book.css` and `chapter-02-the-stress-tensor-and-fluid-statics.meta.json` as modified after a clone. The only difference is line endings. | Do not use `git add -A`. Correct the line endings in a separate commit. |

@@ -23,7 +23,7 @@ mjx-container[display=true]{min-width:0!important;max-width:100%}
 body.light .film{--film-water:#dcebf0;--film-dye:#b3400a;--film-eddy:#1f5f99}
 .film-title{margin:0 0 .6rem}
 .film-picture{display:block;width:100%;height:460px;border:1px solid var(--line)}
-.film-controls{position:sticky;bottom:0;display:flex;gap:.6rem;padding:.5rem 0;background:var(--bg)}
+.film-controls{display:flex;gap:.6rem;padding:.5rem 0}
 .film-controls button{min-width:5.5rem;min-height:2.75rem}
 .film-captions{display:grid}.film-captions .film-caption{grid-area:1/1;visibility:hidden}.film-captions .film-caption.now{visibility:visible}
 .film-caption{margin:.4rem 0 1rem;font-size:1.08em}

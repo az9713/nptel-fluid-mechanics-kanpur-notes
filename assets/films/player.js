@@ -117,19 +117,27 @@
   }
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // A film plays by itself only while 60% of the picture and all of the controls row are in view,
+  // so that Pause is always visible. On a very short window the reader presses Play.
+  const LIMIT = { visible: START_VISIBLE, controlsIn: 0.99 };   // 0.99: a box at a fractional pixel never reports 1
+  const ready = f => f.visible >= LIMIT.visible && f.controlsIn >= LIMIT.controlsIn;
   function autoplay() {
-    if (reduced.matches || (active && active.visible >= START_VISIBLE)) return;
-    const next = films.find(f => f.visible >= START_VISIBLE && !f.done && !f.held);
+    if (reduced.matches || (active && ready(active))) return;
+    const next = films.find(f => ready(f) && !f.done && !f.held);
     if (next) play(next);
   }
   const viewport = new IntersectionObserver(entries => {
     for (const entry of entries) {
-      const film = films.find(f => f.canvas === entry.target);
-      film.visible = entry.isIntersecting ? entry.intersectionRatio : 0;
-      if (!film.visible && film === active) pause(film, false);
+      const film = films.find(f => f.canvas === entry.target || f.controls === entry.target);
+      const key = entry.target === film.canvas ? 'visible' : 'controlsIn';
+      const was = film[key] >= LIMIT[key];
+      film[key] = entry.isIntersecting ? entry.intersectionRatio : 0;
+      // Pause when the picture or the controls leave the view, not on every frame: a film that the reader
+      // started on a short window keeps playing until it scrolls away.
+      if (film === active && was && film[key] < LIMIT[key]) pause(film, false);
     }
     autoplay();
-  }, { threshold: [0, START_VISIBLE] });
+  }, { threshold: [0, START_VISIBLE, LIMIT.controlsIn, 1] });
 
   /* ---------- page elements ---------- */
   function element(tag, className, text) {
@@ -155,7 +163,7 @@
   function insert(data) {
     const heading = document.getElementById(data.section);
     if (!heading) { console.error(`Film ${data.id}: no section ${data.section}`); return; }
-    const film = { ...data, t: 0, visible: 0, done: false, held: false, stills: [] };
+    const film = { ...data, t: 0, visible: 0, controlsIn: 0, done: false, held: false, stills: [] };
     const figure = film.figure = element('figure', 'film');
     figure.id = `film-${film.id}`;
     const title = element('p', 'film-title'); title.id = `${figure.id}-title`;
@@ -164,7 +172,7 @@
 
     const live = element('div', 'film-live');
     film.canvas = picture('film-picture', `${film.title}. Evidence label: ${film.label}. The transcript below gives the same explanation.`);
-    const controls = element('div', 'film-controls');
+    const controls = film.controls = element('div', 'film-controls');   // in the page flow, below the picture
     film.button = element('button'); film.button.type = 'button';
     film.button.addEventListener('click', () => active === film ? pause(film) : play(film));
     const again = element('button', '', 'Replay'); again.type = 'button';
@@ -200,7 +208,7 @@
     makeStills(film);
     show(film);
     paint(film, print, film.seconds, 640, 460);   // .film-print has fixed paper colours
-    viewport.observe(film.canvas);
+    viewport.observe(film.canvas); viewport.observe(film.controls);
     new ResizeObserver(() => show(film)).observe(figure);
   }
 
@@ -214,6 +222,7 @@
   /* ---------- hook for checks and exports ---------- */
   const find = id => films.find(f => f.id === id);
   window.FluidFilms = {
+    kit,   // the check calls kit.text with a small size to test the 12 px floor
     list: () => films.map(f => ({ id: f.id, section: f.section, title: f.title, label: f.label, seconds: f.seconds,
       numbers: f.numbers, beats: f.beats.map(({ from, to, still, caption }) => ({ from, to, still, caption })) })),
     seek(id, t) { const f = find(id); f.t = clamp(t, 0, f.seconds); pause(f); },
