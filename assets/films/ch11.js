@@ -430,20 +430,20 @@
       line(ctx, [[pad + 2, yBot], [pad + 2, yBot - 10]], theme.eddy, 3);
     });
     faded(ctx, smooth(36, 39, t), () => {
-      const x0 = pad + span * 0.06, x1 = pad + span * 0.92;
-      line(ctx, [[x0, foot - 12], [x1, foot - 12]], theme.accent, 2);
-      line(ctx, [[x0, foot - 16], [x0, foot - 8]], theme.accent, 2);
-      line(ctx, [[x1, foot - 16], [x1, foot - 8]], theme.accent, 2);
+      const x0 = pad + span * 0.06, x1 = pad + span * 0.92, y = yBot + 10;
+      line(ctx, [[x0, y], [x1, y]], theme.accent, 2);
+      line(ctx, [[x0, y - 5], [x0, y + 5]], theme.accent, 2);
+      line(ctx, [[x1, y - 5], [x1, y + 5]], theme.accent, 2);
     });
     const base = foot + fs * 1.15;
     faded(ctx, smooth(25, 28, t) * (1 - smooth(34.5, 35.6, t)), () => text('2 × mean', pad, base, { bold: true }));
     faded(ctx, smooth(36.5, 38, t) * (1 - smooth(40.2, 41, t)), () => {
-      text('0.05601', pad, base, { bold: true });
-      text('1000', w / 2, base, { bold: true });
+      text('test 0.05601', pad, base, { bold: true });
+      text('Re 1000', w * 0.58, base, { bold: true });
     });
     faded(ctx, smooth(41.2, 42.2, t), () => {
-      text('0.055935', pad, base, { bold: true });
-      text('56', w / 2, base, { bold: true });
+      text('limit 0.055935', pad, base, { bold: true });
+      text('56 dia', w * 0.62, base, { bold: true });
     });
   }
 
@@ -542,16 +542,16 @@
     const base = foot + fs * 1.15;
     faded(ctx, smooth(1, 3, t) * (1 - smooth(9.5, 10.6, t)), () => text('35 m', pad, base, { bold: true }));
     faded(ctx, smooth(27, 28.5, t) * (1 - smooth(31.2, 32, t)), () => {
-      text('30.0582 m', pad, base, { bold: true });
-      text('4.9418 m', pad, base + fs * 1.35, { bold: true });
+      text('pipe 30.0582 m', pad, base, { bold: true });
+      text('fittings 4.9418 m', pad, base + fs * 1.35, { bold: true });
     });
     faded(ctx, smooth(32.2, 33.2, t) * (1 - smooth(35.2, 36, t)), () => {
-      text('2.330632 m/s', pad, base, { bold: true });
-      text('4.576185 L/s', pad, base + fs * 1.35);
+      text('V 2.330632 m/s', pad, base, { bold: true });
+      text('Q 4.576185 L/s', pad, base + fs * 1.35, { bold: true });
     });
     faded(ctx, smooth(36.1, 36.8, t) * (1 - smooth(37.6, 38, t)), () => {
-      text('136032', pad, base, { bold: true });
-      text('0.0271428', pad, base + fs * 1.35, { bold: true });
+      text('Re 136032', pad, base, { bold: true });
+      text('f 0.0271428', pad, base + fs * 1.35, { bold: true });
     });
     faded(ctx, smooth(40, 42, t), () => text('35 m', pad, base, { bold: true }));
   }
