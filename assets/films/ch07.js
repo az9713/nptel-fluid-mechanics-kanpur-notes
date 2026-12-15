@@ -33,7 +33,7 @@
     const { w, h, narrow, fs } = size, { smooth, line, arrow } = kit;
     const g = stage(w, h, narrow, fs);
     const pi = piAt(t, smooth);
-    const x0 = g.x0 + 8, x1 = g.x1 - 8, yTop = g.y0 + fs * 1.4, yBot = g.y1 - fs;
+    const x0 = g.x0 + 8, x1 = g.x1 - 8, yTop = g.y0 + fs * 2.3, yBot = g.y1 - fs * 1.7;
     line(ctx, [[x0, yTop], [x1, yTop]], theme.ink, 3);
     line(ctx, [[x0, yBot], [x1, yBot]], theme.ink, 3);
     // Zero sits in from the left edge, so a backward speed stays on the picture.
@@ -49,6 +49,8 @@
       pts.push([xOf(speed(eta, pi)), yOf(eta)]);
     }
     line(ctx, pts, theme.accent, 2);
+    kit.text(ctx, 'height, η', x0, yTop - fs * 1.15, { px: fs, plate: true, color: theme.ink });
+    kit.text(ctx, 'speed, V/U', x1, yBot + fs * 1.55, { px: fs, plate: true, align: 'right', color: theme.ink });
     if (t >= 36 && pi < -0.25) {
       for (let i = 0; i < 5; i++) {
         const eta = -0.92 + i * 0.14;
@@ -90,18 +92,34 @@
     four_mm_laminar_certain: false,
   };
 
-  // Log scale for the three small pipes, so 0.0017 L/min is a visible level. Linear pair for 7.1 against 2.0.
+  // Log scale for the three small pipes. The 8 mm pair uses its own linear scale.
   const logLevel = q => {
     const lo = Math.log10(0.0005), hi = Math.log10(0.44);
     return Math.max(0.08, Math.min(1, (Math.log10(q) - lo) / (hi - lo)));
   };
+  function rgbOf(color) {
+    const s = String(color).trim();
+    if (s[0] === '#') {
+      const h = s.length === 4 ? s.slice(1).split('').map(ch => ch + ch).join('') : s.slice(1);
+      return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+    }
+    const m = s.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+    return m ? [+m[1], +m[2], +m[3]] : [24, 34, 41];
+  }
+  // Fills chosen so each is at least 3:1 against its panel. The stroke is the ink.
+  function pipeColors(theme) {
+    return rgbOf(theme.panel)[0] > 140
+      ? { fill: '#14697c', stroke: theme.ink }
+      : { fill: '#7ec8d4', stroke: theme.ink };
+  }
 
   function drawL14(ctx, t, size, theme, kit) {
     const { w, h, narrow, fs } = size, { smooth, line } = kit;
     const g = stage(w, h, narrow, fs);
+    const paint = pipeColors(theme);
     if (t < 12) {
       const x0 = g.x0 + 16, x1 = g.x1 - 16, yc = (g.y0 + g.y1) / 2, rad = (g.y1 - g.y0) * 0.28;
-      ctx.beginPath(); ctx.ellipse(x0, yc, fs * 0.4, rad, 0, 0, 2 * Math.PI); ctx.strokeStyle = theme.ink; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(x0, yc, fs * 0.4, rad, 0, 0, 2 * Math.PI); ctx.strokeStyle = paint.stroke; ctx.lineWidth = 2.5; ctx.stroke();
       const grow = smooth(1, 10, t);
       const pts = [];
       for (let i = -12; i <= 12; i++) {
@@ -109,49 +127,27 @@
         pts.push([x0 + v * grow * (x1 - x0) * 0.7, y]);
       }
       line(ctx, pts, theme.dye, 2);
-      line(ctx, [[x1, yc - rad], [x1, yc + rad]], theme.ink, 2);
+      line(ctx, [[x1, yc - rad], [x1, yc + rad]], paint.stroke, 2.5);
     } else {
       const compare = t >= 37;
-      const pipes = [[1, 0.0017], [2, 0.028], [4, 0.44]];
-      const left = compare ? g.x0 + (g.x1 - g.x0) * 0.52 : g.x1;
-      const span = (left - g.x0) / pipes.length;
-      const boxH = (g.y1 - g.y0) * (compare ? 0.62 : 0.7);
-      const yBase = g.y1 - fs * 1.35;
-      pipes.forEach(([mm, q], i) => {
-        const bw = Math.min(span * 0.62, fs * 2.4);
-        const xc = g.x0 + span * (i + 0.5);
-        const x = xc - bw / 2;
-        ctx.strokeStyle = theme.ink; ctx.lineWidth = 2;
-        ctx.strokeRect(x, yBase - boxH, bw, boxH);
-        const level = logLevel(q) * smooth(12, 22, t);
-        ctx.fillStyle = theme.water;
-        ctx.fillRect(x + 2, yBase - boxH * level, bw - 4, boxH * level);
-        kit.text(ctx, `${mm} mm`, xc, yBase + fs * 1.05, { px: fs, align: 'center', plate: true, color: theme.ink });
-      });
+      const logBox = narrow
+        ? { x0: 8, y0: fs * 2.15, x1: w - 8, y1: compare ? h * 0.34 : h * 0.54 }
+        : { x0: 14, y0: fs * 2.5, x1: w * 0.52, y1: h - fs };
+      const linTop = narrow ? h * 0.35 : fs * 2.5 + fs * 5.2;
+      const linBox = narrow
+        ? { x0: 8, y0: linTop, x1: w - 8, y1: h * 0.56 }
+        : { x0: w * 0.55, y0: linTop, x1: w - 12, y1: h - fs };
+      drawFlowBars(ctx, kit, theme, fs, logBox, paint, [
+        ['1 mm', 0.0017, logLevel(0.0017) * smooth(12, 22, t), false],
+        ['2 mm', 0.028, logLevel(0.028) * smooth(12, 22, t), false],
+        ['4 mm', 0.44, logLevel(0.44) * smooth(12, 22, t), false],
+      ], 'log scale, L/min');
       if (compare) {
-        const xL = g.x0 + (g.x1 - g.x0) * 0.58;
-        const gap = (g.x1 - xL) / 2;
-        const bw = Math.min(gap * 0.7, fs * 2.6);
-        const lam = smooth(37.4, 41, t);
-        const cross = smooth(41.2, 44.5, t);
-        const turb = smooth(44.6, 49, t);
-        [[0, 7.1, lam, true], [1, 2.0, turb, false]].forEach(([slot, q, grow, crossed]) => {
-          const xc = xL + gap * (slot + 0.5);
-          const x = xc - bw / 2;
-          const hBar = boxH * (q / 7.1) * grow;
-          ctx.strokeStyle = theme.ink; ctx.lineWidth = 2;
-          ctx.strokeRect(x, yBase - boxH, bw, boxH);
-          ctx.fillStyle = crossed ? theme.eddy : theme.water;
-          if (hBar > 1) ctx.fillRect(x + 2, yBase - hBar, bw - 4, hBar);
-          if (crossed && cross > 0.02 && hBar > 4) {
-            const top = yBase - hBar, bot = yBase;
-            ctx.save(); ctx.globalAlpha *= cross;
-            line(ctx, [[x + 3, bot - 3], [x + bw - 3, top + 3]], theme.dye, 2);
-            line(ctx, [[x + 3, top + 3], [x + bw - 3, bot - 3]], theme.dye, 2);
-            ctx.restore();
-          }
-          kit.text(ctx, crossed ? '7.1' : '2.0', xc, yBase + fs * 1.05, { px: fs, align: 'center', plate: true, color: theme.ink });
-        });
+        const lam = smooth(37.4, 41, t), cross = smooth(41.2, 44.5, t), turb = smooth(44.6, 49, t);
+        drawFlowBars(ctx, kit, theme, fs, linBox, paint, [
+          ['laminar', 7.1, lam, cross],
+          ['turbulent', 2.0, (2 / 7.1) * turb, 0],
+        ], '8 mm, linear scale, L/min');
       }
     }
     const rows = t < 11
@@ -159,9 +155,52 @@
       : t < 25
         ? ['1 mm: 0.0017 L/min', '2 mm: 0.028 L/min', '4 mm: 0.44 L/min']
         : t < 37
-          ? ['4 × 4 = 16', '4 mm: Re = 2735', 'laminar not certain']
-          : ['8 mm pipe', 'laminar bar 7.1', 'turbulent 2.0 L/min'];
-    column(ctx, kit, theme, fs, g.tx, g.ty, rows);
+          ? ['flow ratio 4 × 4 = 16', '4 mm: Re = 2735', 'laminar not certain']
+          : ['8 mm pipe', 'laminar bar 7.1 L/min', 'turbulent bar 2.0 L/min'];
+    if (t >= 37 && !narrow) {
+      kit.text(ctx, rows[0], w * 0.55, fs * 2.5, { px: fs, plate: true, color: theme.ink });
+      kit.text(ctx, rows[1], w * 0.55, fs * 2.5 + fs * 1.7, { px: fs, plate: true, color: theme.ink });
+      kit.text(ctx, rows[2], w * 0.55, fs * 2.5 + fs * 3.4, { px: fs, plate: true, color: theme.ink });
+    } else {
+      column(ctx, kit, theme, fs, g.tx, g.ty, rows);
+    }
+  }
+
+  // Each row is a named bar. The value, with its unit, sits past the track, never on the stroke.
+  function drawFlowBars(ctx, kit, theme, fs, box, paint, rows, title) {
+    const titleY = box.y0 + fs * 0.2;
+    kit.text(ctx, title, box.x0, titleY, { px: fs, plate: true, color: theme.ink });
+    const inner = box.x1 - box.x0;
+    const longest = rows.reduce((n, row) => Math.max(n, String(row[0]).length), 0);
+    const nameW = Math.min(fs * (0.62 * longest + 1.1), inner * 0.4);
+    const valueW = Math.min(fs * 8.6, inner * 0.48);
+    const track0 = box.x0 + nameW;
+    const track1 = box.x1 - valueW;
+    const top = titleY + fs * 1.15;
+    const rowH = (box.y1 - top) / rows.length;
+    const thick = Math.max(8, Math.min(fs * 0.95, rowH * 0.42));
+    rows.forEach(([name, q, level, cross], i) => {
+      const mid = top + rowH * (i + 0.55);
+      const y = mid - thick / 2;
+      const span = Math.max(8, track1 - track0);
+      kit.text(ctx, name, box.x0, mid + fs * 0.35, { px: fs, plate: true, color: theme.ink });
+      ctx.strokeStyle = paint.stroke; ctx.lineWidth = 2.5;
+      ctx.strokeRect(track0, y, span, thick);
+      const shown = Math.max(0, Math.min(1, level));
+      if (shown > 0.01) {
+        ctx.fillStyle = paint.fill;
+        ctx.fillRect(track0 + 2, y + 2, Math.max(1, (span - 4) * shown), thick - 4);
+      }
+      if (cross > 0.02 && shown > 0.2) {
+        const xR = track0 + 2 + (span - 4) * shown, yT = y + 2, yB = y + thick - 2;
+        ctx.save(); ctx.globalAlpha *= cross;
+        kit.line(ctx, [[track0 + 3, yB], [xR, yT]], theme.dye, 2);
+        kit.line(ctx, [[track0 + 3, yT], [xR, yB]], theme.dye, 2);
+        ctx.restore();
+      }
+      const flow = q >= 1 ? `${q.toFixed(1)} L/min` : `${q} L/min`;
+      kit.text(ctx, flow, track1 + 6, mid + fs * 0.35, { px: fs, plate: true, color: theme.ink });
+    });
   }
 
   (window.FluidFilmData ||= []).push({
@@ -193,7 +232,7 @@
     notes: [
       'Water at 300 K, μ = 8.537×10⁻⁴ Pa·s and ρ = 996.556 kg/m³, with K = −1000 Pa/m. The laminar flow is Q = −π K R⁴ / (8 μ). The picture rounds it to 0.0017, 0.028, 0.44 and 7.1 L/min at 1, 2, 4 and 8 mm.',
       'At 4 mm, Re is 2735, so laminar flow is possible but not certain. Applying the turbulent law there gives a Reynolds number below the range of that law, so it is not used as the answer.',
-      'At 8 mm the laminar formula gives about 7.1 L/min, but the flow is turbulent. The Blasius law C_f = 0.0791 Re^(−1/4), with the wall stress balancing the pressure gradient, gives 2.0 L/min. The 1, 2 and 4 mm containers use a log scale, so each level is visible. The 8 mm comparison is linear: a bar filled to 7.1 L/min is crossed out, and a lower bar filled to 2.0 L/min is the turbulent value. The cross is through that bar, not through the words.',
+      'At 8 mm the laminar formula gives about 7.1 L/min, but the flow is turbulent. The Blasius law C_f = 0.0791 Re^(−1/4), with the wall stress balancing the pressure gradient, gives 2.0 L/min. The 1, 2 and 4 mm bars are labelled as a log scale, with each flow written in L/min, so the bar lengths are not the flow ratio. The 8 mm comparison is a separate linear scale: a bar at 7.1 L/min is crossed out, and a lower bar at 2.0 L/min is the turbulent value. The cross stays inside that bar. The fill and the outline are each at least 3:1 against the panel.',
     ],
   });
 })();
