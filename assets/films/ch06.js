@@ -37,17 +37,21 @@
     if (t >= 26 && t < 40) {
       const a0 = ang - 0.35, a1 = ang + 0.05;
       const v = a => [-Math.sin(a), Math.cos(a)];
-      const ox = g.x0 + fs * 2, oy = g.y1 - fs * 2;
-      const sc = R * 0.4;
-      arrow(ctx, ox, oy, ox + v(a0)[0] * sc, oy + v(a0)[1] * sc, theme.ink, 1.5, 6);
-      arrow(ctx, ox, oy, ox + v(a1)[0] * sc, oy + v(a1)[1] * sc, theme.ink, 1.5, 6);
-      line(ctx, [[ox + v(a0)[0] * sc, oy + v(a0)[1] * sc], [ox + v(a1)[0] * sc, oy + v(a1)[1] * sc]], theme.dye, 2);
+      const ox = g.x0 + fs * 1.1, oy = g.y1 - fs * 6.4;
+      const sc = Math.min(R * 0.72, fs * 5.6);
+      const p0 = [ox + v(a0)[0] * sc, oy + v(a0)[1] * sc];
+      const p1 = [ox + v(a1)[0] * sc, oy + v(a1)[1] * sc];
+      arrow(ctx, ox, oy, p0[0], p0[1], theme.ink, 1.5, 6);
+      arrow(ctx, ox, oy, p1[0], p1[1], theme.ink, 1.5, 6);
+      line(ctx, [p0, p1], theme.dye, 2);
+      kit.text(ctx, 'velocity', ox, oy + fs * 1.45, { px: fs, plate: true, color: theme.ink });
+      kit.text(ctx, 'difference', ox, oy + fs * 3.05, { px: fs, plate: true, color: theme.ink });
     }
     if (t >= 40) arrow(ctx, px, py, cx + (px - cx) * 0.45, cy + (py - cy) * 0.45, theme.dye, 2, 7);
     column(ctx, kit, theme, fs, g.tx, g.ty, [
       'speed 1 m/s',
-      t >= 40 ? '−10 m/s²' : 'speed does not change',
-      t >= 40 ? '10 rad/s' : '',
+      t >= 40 ? 'acceleration −10 m/s²' : 'speed does not change',
+      t >= 40 ? 'rate 10 rad/s' : '',
       t >= 40 ? 'radius 0.1 m' : '',
     ]);
   }
@@ -63,7 +67,7 @@
     const { w, h, narrow, fs } = size, { smooth, line } = kit;
     const g = stage(w, h, narrow, fs);
     const x0 = g.x0 + 8, x1 = g.x1 - 8;
-    const yTop = g.y0 + fs, yBot = g.y1 - fs;
+    const yTop = g.y0 + fs * 2.2, yBot = g.y1 - fs * 1.6;
     const yI = yBot - (yBot - yTop) * (H2 / (H1 + H2));
     const lean = smooth(2, 10, t);
     ctx.fillStyle = theme.water; ctx.globalAlpha = 0.55; ctx.fillRect(x0, yI, x1 - x0, yBot - yI); ctx.globalAlpha = 1;
@@ -85,6 +89,8 @@
       pts.push([X(0, upper(s) * lean), yOf(s)]);
     }
     line(ctx, pts, theme.dye, 2);
+    kit.text(ctx, 'height, mm', x0 + 4, yTop - fs * 1.15, { px: fs, plate: true, color: theme.ink });
+    kit.text(ctx, 'speed, m/s', x1 - 4, yBot + fs * 1.55, { px: fs, plate: true, align: 'right', color: theme.ink });
     if (t >= 11 && t < 24) {
       ctx.beginPath(); ctx.arc(X(0, UI), yI, 4, 0, 2 * Math.PI); ctx.fillStyle = theme.ink; ctx.fill();
     }
