@@ -30,13 +30,17 @@
   }
 
   function drawL13(ctx, t, size, theme, kit) {
-    const { w, h, narrow, fs } = size, { smooth, line } = kit;
+    const { w, h, narrow, fs } = size, { smooth, line, arrow } = kit;
     const g = stage(w, h, narrow, fs);
     const pi = piAt(t, smooth);
     const x0 = g.x0 + 8, x1 = g.x1 - 8, yTop = g.y0 + fs * 1.4, yBot = g.y1 - fs;
     line(ctx, [[x0, yTop], [x1, yTop]], theme.ink, 3);
     line(ctx, [[x0, yBot], [x1, yBot]], theme.ink, 3);
-    const xOf = v => x0 + 12 + Math.max(-0.2, Math.min(1.4, v)) / 1.5 * (x1 - x0 - 20);
+    // Zero sits in from the left edge, so a backward speed stays on the picture.
+    const xOf = v => {
+      const lo = -0.55, hi = 1.35, u = (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo);
+      return x0 + 6 + u * (x1 - x0 - 12);
+    };
     const yOf = eta => yBot - (eta + 1) / 2 * (yBot - yTop);
     line(ctx, [[xOf(0), yTop], [xOf(0), yBot]], theme.line, 1);
     const pts = [];
@@ -46,12 +50,14 @@
     }
     line(ctx, pts, theme.accent, 2);
     if (t >= 36 && pi < -0.25) {
-      for (let n = 0; n < 4; n++) {
-        const eta = -0.85 + n * 0.12;
+      for (let i = 0; i < 5; i++) {
+        const eta = -0.92 + i * 0.14;
         const v = speed(eta, pi);
-        const y = yOf(eta), x = xOf(0) - 14;
-        line(ctx, [[x, y], [x + Math.sign(v || 1) * fs, y]], v < 0 ? theme.dye : theme.ink, 1.5);
+        if (v >= -0.015) continue;
+        const y = yOf(eta), x = xOf(v);
+        arrow(ctx, x + fs * 0.2, y, Math.max(x0 + 2, x - fs * 2.4), y, theme.dye, 2.5, 8);
       }
+      kit.text(ctx, 'reversed', xOf(-0.42), yOf(-0.15), { px: fs, plate: true, align: 'center', color: theme.ink });
     }
     const label = t < 10 ? 'no pressure gradient' : t < 16 ? 'pressure helps the plate' : t < 22 ? 'Π = 0.5' : t < 30 ? 'pressure opposes' : t < 36 ? 'Π = −1/4' : t < 50 ? 'flow near the wall turns' : 'Π = −0.75';
     column(ctx, kit, theme, fs, g.tx, g.ty, [
@@ -84,6 +90,12 @@
     four_mm_laminar_certain: false,
   };
 
+  // Log scale for the three small pipes, so 0.0017 L/min is a visible level. Linear pair for 7.1 against 2.0.
+  const logLevel = q => {
+    const lo = Math.log10(0.0005), hi = Math.log10(0.44);
+    return Math.max(0.08, Math.min(1, (Math.log10(q) - lo) / (hi - lo)));
+  };
+
   function drawL14(ctx, t, size, theme, kit) {
     const { w, h, narrow, fs } = size, { smooth, line } = kit;
     const g = stage(w, h, narrow, fs);
@@ -99,26 +111,47 @@
       line(ctx, pts, theme.dye, 2);
       line(ctx, [[x1, yc - rad], [x1, yc + rad]], theme.ink, 2);
     } else {
-      const pipes = t < 37 ? [1, 2, 4] : [1, 2, 4, 8];
-      const span = (g.x1 - g.x0) / pipes.length;
-      pipes.forEach((mm, i) => {
+      const compare = t >= 37;
+      const pipes = [[1, 0.0017], [2, 0.028], [4, 0.44]];
+      const left = compare ? g.x0 + (g.x1 - g.x0) * 0.52 : g.x1;
+      const span = (left - g.x0) / pipes.length;
+      const boxH = (g.y1 - g.y0) * (compare ? 0.62 : 0.7);
+      const yBase = g.y1 - fs * 1.35;
+      pipes.forEach(([mm, q], i) => {
+        const bw = Math.min(span * 0.62, fs * 2.4);
         const xc = g.x0 + span * (i + 0.5);
-        const rad = (6 + mm) * (narrow ? 1.1 : 1.6);
-        const yb = g.y0 + fs, yt = yb + rad * 2;
+        const x = xc - bw / 2;
         ctx.strokeStyle = theme.ink; ctx.lineWidth = 2;
-        ctx.strokeRect(xc - rad, yb, rad * 2, yt - yb + 4);
-        const fill = smooth(12, 24, t) * (mm === 8 ? smooth(40, 48, t) : 1);
-        const q = mm === 8 ? 2 : mm === 4 ? 0.44 : mm === 2 ? 0.028 : 0.0017;
+        ctx.strokeRect(x, yBase - boxH, bw, boxH);
+        const level = logLevel(q) * smooth(12, 22, t);
         ctx.fillStyle = theme.water;
-        ctx.fillRect(xc - rad + 2, yt - (yt - yb) * Math.min(1, fill * q / 0.44), rad * 2 - 4, (yt - yb) * Math.min(1, fill * q / 0.44));
+        ctx.fillRect(x + 2, yBase - boxH * level, bw - 4, boxH * level);
+        kit.text(ctx, `${mm} mm`, xc, yBase + fs * 1.05, { px: fs, align: 'center', plate: true, color: theme.ink });
       });
-      if (t >= 37) {
-        const xc = g.x0 + span * 3.5;
-        const y = g.y0 + (g.y1 - g.y0) * 0.72;
-        const half = fs * 2.4;
-        ctx.fillStyle = theme.panel;
-        ctx.fillRect(xc - half, y - fs, half * 2, fs * 1.3);
-        line(ctx, [[xc - half, y], [xc - half + half * 2 * smooth(38, 42, t), y]], theme.dye, 2);
+      if (compare) {
+        const xL = g.x0 + (g.x1 - g.x0) * 0.58;
+        const gap = (g.x1 - xL) / 2;
+        const bw = Math.min(gap * 0.7, fs * 2.6);
+        const lam = smooth(37.4, 41, t);
+        const cross = smooth(41.2, 44.5, t);
+        const turb = smooth(44.6, 49, t);
+        [[0, 7.1, lam, true], [1, 2.0, turb, false]].forEach(([slot, q, grow, crossed]) => {
+          const xc = xL + gap * (slot + 0.5);
+          const x = xc - bw / 2;
+          const hBar = boxH * (q / 7.1) * grow;
+          ctx.strokeStyle = theme.ink; ctx.lineWidth = 2;
+          ctx.strokeRect(x, yBase - boxH, bw, boxH);
+          ctx.fillStyle = crossed ? theme.eddy : theme.water;
+          if (hBar > 1) ctx.fillRect(x + 2, yBase - hBar, bw - 4, hBar);
+          if (crossed && cross > 0.02 && hBar > 4) {
+            const top = yBase - hBar, bot = yBase;
+            ctx.save(); ctx.globalAlpha *= cross;
+            line(ctx, [[x + 3, bot - 3], [x + bw - 3, top + 3]], theme.dye, 2);
+            line(ctx, [[x + 3, top + 3], [x + bw - 3, bot - 3]], theme.dye, 2);
+            ctx.restore();
+          }
+          kit.text(ctx, crossed ? '7.1' : '2.0', xc, yBase + fs * 1.05, { px: fs, align: 'center', plate: true, color: theme.ink });
+        });
       }
     }
     const rows = t < 11
@@ -160,7 +193,7 @@
     notes: [
       'Water at 300 K, μ = 8.537×10⁻⁴ Pa·s and ρ = 996.556 kg/m³, with K = −1000 Pa/m. The laminar flow is Q = −π K R⁴ / (8 μ). The picture rounds it to 0.0017, 0.028, 0.44 and 7.1 L/min at 1, 2, 4 and 8 mm.',
       'At 4 mm, Re is 2735, so laminar flow is possible but not certain. Applying the turbulent law there gives a Reynolds number below the range of that law, so it is not used as the answer.',
-      'At 8 mm the laminar formula gives about 7.1 L/min, but the flow is turbulent. The Blasius law C_f = 0.0791 Re^(−1/4), with the wall stress balancing the pressure gradient, gives 2.0 L/min. The picture crosses a bar for the laminar value, not the words.',
+      'At 8 mm the laminar formula gives about 7.1 L/min, but the flow is turbulent. The Blasius law C_f = 0.0791 Re^(−1/4), with the wall stress balancing the pressure gradient, gives 2.0 L/min. The 1, 2 and 4 mm containers use a log scale, so each level is visible. The 8 mm comparison is linear: a bar filled to 7.1 L/min is crossed out, and a lower bar filled to 2.0 L/min is the turbulent value. The cross is through that bar, not through the words.',
     ],
   });
 })();
