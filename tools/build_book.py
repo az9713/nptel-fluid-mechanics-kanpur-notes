@@ -97,7 +97,7 @@ def install_assets(repo):
     required = ('book.css', 'book.js', 'mathjax-tex-svg.js', 'mathjax-LICENSE',
                 'input/tex/extensions/boldsymbol.js',
                 'input/tex/extensions/cancel.js', 'input/tex/extensions/mathtools.js',
-                'films/player.js', 'films/ch02.js', 'films/ch03.js', 'films/ch04.js', 'films/ch10.js', 'films/ch11.js', 'films/ch12.js', 'films/ch14.js')
+                'films/player.js', 'films/ch02.js', 'films/ch03.js', 'films/ch04.js', 'films/ch10.js', 'films/ch11.js', 'films/ch12.js', 'films/ch13.js', 'films/ch14.js')
     for name in required:
         if not (repo / 'assets' / name).is_file():
             raise FileNotFoundError(f'Missing bundled reader asset: {name}')
