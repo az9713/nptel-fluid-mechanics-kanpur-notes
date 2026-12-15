@@ -1,0 +1,166 @@
+/* Films L13 and L14, chapter 7: combined plate flow and pipe flow rate. */
+(() => {
+  'use strict';
+
+  function stage(w, h, narrow, fs) {
+    const pad = narrow ? 8 : 16;
+    if (narrow) return { pad, x0: pad, y0: fs * 2.2, x1: w - pad, y1: h * 0.56, tx: pad, ty: h * 0.64 };
+    return { pad, x0: pad, y0: fs * 2.6, x1: w * 0.58, y1: h - fs * 1.4, tx: w * 0.62, ty: fs * 3.6 };
+  }
+  function column(ctx, kit, theme, fs, x, y, rows) {
+    rows.forEach((row, i) => {
+      if (!row) return;
+      kit.text(ctx, row, x, y + i * fs * 1.95, { px: fs, color: theme.ink, plate: true });
+    });
+  }
+
+  /* ---------- L13 ---------- */
+  const speed = (eta, pi) => (1 + eta) / 2 + pi * (1 - eta * eta);
+  const net = pi => 1 + (4 / 3) * pi;
+  const l13 = { max_at_half: speed(0.5, 0.5), reversal_pi: -0.25, net_flow_zero: net(-0.75) };
+
+  function piAt(t, smooth) {
+    if (t < 10) return 0;
+    if (t < 16) return 0.5 * smooth(10, 16, t);
+    if (t < 22) return 0.5;
+    if (t < 30) return 0.5 + (-0.25 - 0.5) * smooth(22, 30, t);
+    if (t < 36) return -0.25;
+    if (t < 50) return -0.25 + (-0.55 + 0.25) * smooth(36, 48, t);
+    return -0.55 + (-0.75 + 0.55) * smooth(50, 58, t);
+  }
+
+  function drawL13(ctx, t, size, theme, kit) {
+    const { w, h, narrow, fs } = size, { smooth, line } = kit;
+    const g = stage(w, h, narrow, fs);
+    const pi = piAt(t, smooth);
+    const x0 = g.x0 + 8, x1 = g.x1 - 8, yTop = g.y0 + fs * 1.4, yBot = g.y1 - fs;
+    line(ctx, [[x0, yTop], [x1, yTop]], theme.ink, 3);
+    line(ctx, [[x0, yBot], [x1, yBot]], theme.ink, 3);
+    const xOf = v => x0 + 12 + Math.max(-0.2, Math.min(1.4, v)) / 1.5 * (x1 - x0 - 20);
+    const yOf = eta => yBot - (eta + 1) / 2 * (yBot - yTop);
+    line(ctx, [[xOf(0), yTop], [xOf(0), yBot]], theme.line, 1);
+    const pts = [];
+    for (let i = 0; i <= 28; i++) {
+      const eta = -1 + 2 * i / 28;
+      pts.push([xOf(speed(eta, pi)), yOf(eta)]);
+    }
+    line(ctx, pts, theme.accent, 2);
+    if (t >= 36 && pi < -0.25) {
+      for (let n = 0; n < 4; n++) {
+        const eta = -0.85 + n * 0.12;
+        const v = speed(eta, pi);
+        const y = yOf(eta), x = xOf(0) - 14;
+        line(ctx, [[x, y], [x + Math.sign(v || 1) * fs, y]], v < 0 ? theme.dye : theme.ink, 1.5);
+      }
+    }
+    const label = t < 10 ? 'no pressure gradient' : t < 16 ? 'pressure helps the plate' : t < 22 ? 'Π = 0.5' : t < 30 ? 'pressure opposes' : t < 36 ? 'Π = −1/4' : t < 50 ? 'flow near the wall turns' : 'Π = −0.75';
+    column(ctx, kit, theme, fs, g.tx, g.ty, [
+      label,
+      t >= 16 && t < 22 ? 'maximum 1.125U' : '',
+      t >= 50 ? 'forward area equals back' : '',
+      'upper plate moves',
+    ]);
+  }
+
+  /* ---------- L14 ---------- */
+  const MU = 8.537e-4, RHO = 996.556, K = -1000, NU = MU / RHO;
+  function laminarQ(D) {
+    const R = D / 2;
+    return Math.PI * (-K) * R ** 4 / (8 * MU) * 60000;
+  }
+  function turbulent(D) {
+    const nu = NU;
+    const V = (-K * D ** 1.25 / (2 * 0.0791 * RHO * nu ** 0.25)) ** (4 / 7);
+    return { V, Q: V * Math.PI * (D / 2) ** 2 * 60000, Re: V * D / nu };
+  }
+  const diameters = [0.001, 0.002, 0.004, 0.008];
+  const laminar = {};
+  diameters.forEach(D => { laminar[String(D)] = laminarQ(D); });
+  const turb8 = turbulent(0.008);
+  const l14 = {
+    laminar_L_per_min: laminar,
+    turbulent_8mm_L_per_min: turb8.Q,
+    re_4mm: laminarQ(0.004) / 60000 / (Math.PI * 0.002 ** 2) * 0.004 / NU,
+    four_mm_laminar_certain: false,
+  };
+
+  function drawL14(ctx, t, size, theme, kit) {
+    const { w, h, narrow, fs } = size, { smooth, line } = kit;
+    const g = stage(w, h, narrow, fs);
+    if (t < 12) {
+      const x0 = g.x0 + 16, x1 = g.x1 - 16, yc = (g.y0 + g.y1) / 2, rad = (g.y1 - g.y0) * 0.28;
+      ctx.beginPath(); ctx.ellipse(x0, yc, fs * 0.4, rad, 0, 0, 2 * Math.PI); ctx.strokeStyle = theme.ink; ctx.lineWidth = 1.5; ctx.stroke();
+      const grow = smooth(1, 10, t);
+      const pts = [];
+      for (let i = -12; i <= 12; i++) {
+        const y = yc + rad * i / 12, v = 1 - (i / 12) ** 2;
+        pts.push([x0 + v * grow * (x1 - x0) * 0.7, y]);
+      }
+      line(ctx, pts, theme.dye, 2);
+      line(ctx, [[x1, yc - rad], [x1, yc + rad]], theme.ink, 2);
+    } else {
+      const pipes = t < 37 ? [1, 2, 4] : [1, 2, 4, 8];
+      const span = (g.x1 - g.x0) / pipes.length;
+      pipes.forEach((mm, i) => {
+        const xc = g.x0 + span * (i + 0.5);
+        const rad = (6 + mm) * (narrow ? 1.1 : 1.6);
+        const yb = g.y0 + fs, yt = yb + rad * 2;
+        ctx.strokeStyle = theme.ink; ctx.lineWidth = 2;
+        ctx.strokeRect(xc - rad, yb, rad * 2, yt - yb + 4);
+        const fill = smooth(12, 24, t) * (mm === 8 ? smooth(40, 48, t) : 1);
+        const q = mm === 8 ? 2 : mm === 4 ? 0.44 : mm === 2 ? 0.028 : 0.0017;
+        ctx.fillStyle = theme.water;
+        ctx.fillRect(xc - rad + 2, yt - (yt - yb) * Math.min(1, fill * q / 0.44), rad * 2 - 4, (yt - yb) * Math.min(1, fill * q / 0.44));
+      });
+      if (t >= 37) {
+        const xc = g.x0 + span * 3.5;
+        const y = g.y0 + (g.y1 - g.y0) * 0.72;
+        const half = fs * 2.4;
+        ctx.fillStyle = theme.panel;
+        ctx.fillRect(xc - half, y - fs, half * 2, fs * 1.3);
+        line(ctx, [[xc - half, y], [xc - half + half * 2 * smooth(38, 42, t), y]], theme.dye, 2);
+      }
+    }
+    const rows = t < 11
+      ? ['a flat disk of dye', 'centre moves fastest']
+      : t < 25
+        ? ['1 mm: 0.0017 L/min', '2 mm: 0.028 L/min', '4 mm: 0.44 L/min']
+        : t < 37
+          ? ['4 × 4 = 16', '4 mm: Re = 2735', 'laminar not certain']
+          : ['8 mm pipe', 'laminar bar 7.1', 'turbulent 2.0 L/min'];
+    column(ctx, kit, theme, fs, g.tx, g.ty, rows);
+  }
+
+  (window.FluidFilmData ||= []).push({
+    id: 'L13', section: 'combined', title: 'When the flow near the wall goes backward',
+    question: 'How can a moving plate pull fluid forward while some fluid goes back?',
+    label: 'Exact', seconds: 60, numbers: l13, draw: drawL13,
+    beats: [
+      { from: 0, to: 10, still: 8, caption: 'With no pressure gradient, the plate pulls the fluid into a straight profile.' },
+      { from: 10, to: 22, still: 18, caption: 'Add a pressure that helps. Some fluid now moves faster than the plate.' },
+      { from: 22, to: 36, still: 32, caption: 'Now the pressure opposes the motion. Slow fluid near the fixed wall is the first to stop.' },
+      { from: 36, to: 50, still: 44, caption: 'Past a limit, the plate cannot pull the wall fluid forward. That fluid reverses.' },
+      { from: 50, to: 60, still: 58, caption: 'With a stronger opposing pressure, the net flow is zero, but the fluid still moves.' },
+    ],
+    notes: [
+      'The profile is the chapter\'s: V_x/U = (1+η)/2 + Π (1−η²), with Π = −K h² / (2 μ U). η = −1 is the fixed plate and η = +1 is the plate at speed U. At Π = 0.5 the maximum is 1.125U at η = 0.5. The slope at the fixed wall is zero at Π = −1/4, and the net flow, the integral of the profile, is zero at Π = −0.75.',
+    ],
+  });
+
+  (window.FluidFilmData ||= []).push({
+    id: 'L14', section: 'pipe-flow-rate', title: 'The power of a wider pipe',
+    question: 'Why does a pipe with twice the diameter carry sixteen times the flow?',
+    label: 'Exact', seconds: 52, numbers: l14, draw: drawL14,
+    beats: [
+      { from: 0, to: 11, still: 8, caption: 'Wall fluid sticks. Centre fluid moves fastest. A flat dye disk becomes a paraboloid.' },
+      { from: 11, to: 25, still: 20, caption: 'Double the diameter. The area is four times larger, and the mean speed is four times larger.' },
+      { from: 25, to: 37, still: 32, caption: 'Four times four is sixteen. This is the fourth-power law.' },
+      { from: 37, to: 52, still: 48, caption: 'But the law needs laminar flow. In the 8 mm pipe, ordinary disturbances make the flow turbulent.' },
+    ],
+    notes: [
+      'Water at 300 K, μ = 8.537×10⁻⁴ Pa·s and ρ = 996.556 kg/m³, with K = −1000 Pa/m. The laminar flow is Q = −π K R⁴ / (8 μ). The picture rounds it to 0.0017, 0.028, 0.44 and 7.1 L/min at 1, 2, 4 and 8 mm.',
+      'At 4 mm, Re is 2735, so laminar flow is possible but not certain. Applying the turbulent law there gives a Reynolds number below the range of that law, so it is not used as the answer.',
+      'At 8 mm the laminar formula gives about 7.1 L/min, but the flow is turbulent. The Blasius law C_f = 0.0791 Re^(−1/4), with the wall stress balancing the pressure gradient, gives 2.0 L/min. The picture crosses a bar for the laminar value, not the words.',
+    ],
+  });
+})();

@@ -79,3 +79,22 @@ It runs for every film at 1280 and 390 px, in light and dark mode. In the pilot 
 ## Phase 3
 
 The remaining 20 films are the 17 films of Phase 3 and the cylinder-wake film L01. They move to Cursor cloud agents, which work from this GitHub branch, with one pull request per batch. Each batch goes through the same checks and the same independent QA before the user decides on a merge.
+
+### Batch A, chapters 1 to 7
+
+This batch was built by a Cursor cloud agent orchestrated by Grok Bot. It adds nine films: L01 and L02 in chapter 1, L04 in chapter 2, L09 and L10 in chapter 5, L11 and L12 in chapter 6, and L13 and L14 in chapter 7. Chapter body text is unchanged. Only the film script tags in the page head differ, and chapter 2 already had its script tag.
+
+Two shared changes came from Phase 2 testing.
+
+- Labels are fitted in `assets/films/player.js`. The shared text helper measures each string and, when it is wider than the picture minus padding, scales it down toward 12 px. If it is still more than 8 percent over and the string has a space, it wraps once, at the split whose wider line is shorter, and only when both lines fit. A single line that is only slightly over is tightened with letter spacing, never past 0.8 px. Text that already fits is left as it was. A label that would cover the evidence badge, or another opaque label, is shifted just clear of that box.
+- `tools/check_films.py` now compares the pixels inside each recorded label box on a frame drawn without text. A box whose interior is not a flat colour is a line through the label. For these nine films that fails the run. For the earlier films it is printed and does not change the exit code. Those films are not relaid out in this batch. The nine new films keep labels off the drawing or on an opaque plate.
+
+Checks on the finished tree:
+
+- `tools/check_films.py --phase 3` with the normal font, including the flash test at 25 and at 60 fps, passed for every film of the pilot, Phase 2 and this batch. The worst 341×256 window was under the 20 percent target. The highest new-film figure is L04 at 0.36 percent. The highest of the earlier films is L22 at 16.93 percent.
+- The same run with the picture font forced to DejaVu Sans, at 1280 px, at 390 px and at the 278 px picture, including large text, also passed. The long L06 label wraps instead of leaving the picture.
+- `tools/validate_books.py` passed static and browser checks. `tools/check_chapter_code.py` passed. `.github/scripts/check_math_layout.py` passed its 34 desktop and mobile checks.
+
+On the normal font the line check flags these earlier films, which this batch does not change: L05, L07, L08, L22, L25, L26, L27, L28, L29, L31, L32, X03, X05 and X26. With DejaVu Sans it also flags X32. None of L01, L02, L04, L09, L10, L11, L12, L13 or L14 is flagged.
+
+Open item: the L01 pictures are not a Navier-Stokes solution, and the growth rate on screen is film timing, not a measured eigenvalue. Strouhal numbers, Re 2000 and Re 10,000 are not shown. The nine critical Reynolds numbers are quoted from chapter 1, which quotes arXiv:2509.07192 Table 5. That preprint was not opened for this film.
