@@ -97,4 +97,4 @@ Checks on the finished tree:
 
 On the normal font the line check flags these earlier films, which this batch does not change: L05, L07, L08, L22, L25, L26, L27, L28, L29, L31, L32, X03, X05 and X26. With DejaVu Sans it also flags X32. None of L01, L02, L04, L09, L10, L11, L12, L13 or L14 is flagged.
 
-Open item: the L01 pictures are not a Navier-Stokes solution, and the growth rate on screen is film timing, not a measured eigenvalue. Strouhal numbers, Re 2000 and Re 10,000 are not shown. The nine critical Reynolds numbers are quoted from chapter 1, which quotes arXiv:2509.07192 Table 5. That preprint was not opened for this film.
+Open item: the L01 pictures are not a Navier-Stokes solution, and the growth rate on screen is illustrative film timing, not a measured eigenvalue. The evidence label is Illustration. Real solver values would be needed to restore Computed. Strouhal numbers, Re 2000 and Re 10,000 are not shown. The nine critical Reynolds numbers are quoted from chapter 1, which quotes arXiv:2509.07192 Table 5. That preprint was not opened for this film.

@@ -166,7 +166,7 @@
   (window.FluidFilmData ||= []).push({
     id: 'L01', section: 'cylinder', title: 'Why a steady wake starts to swing',
     question: 'Why does a smooth steady stream make a wake that swings from side to side?',
-    label: 'Computed', seconds: 62, numbers: l01, draw: drawL01,
+    label: 'Illustration', seconds: 62, numbers: l01, draw: drawL01,
     beats: [
       { from: 0, to: 10, still: 8, caption: 'At Re 20, two small eddies sit behind the cylinder. Nothing changes with time.' },
       { from: 10, to: 22, still: 18, caption: 'At Re 26 the eddies are longer. A small push dies out, and the flow is steady again.' },
@@ -176,7 +176,7 @@
     ],
     notes: [
       'The sequence follows the chapter: steady twin eddies at Re 20, longer eddies at Re 26 that return after a push, a change somewhere in the band about 40 to 47, then alternate shedding at Re 60 and a regular street at Re 100. These pictures are not a Navier-Stokes solution. No wake frames are stored.',
-      'The push in the picture obeys dA/dt = (Re − 46.5) A / 80, with the 80 chosen so the decay and the growth fit the film. It is not a measured growth rate. The swing repeats every 8 seconds of film. Strouhal numbers are not shown. Re 2000 and Re 10,000 are not shown.',
+      'The growth timing is illustrative. The push in the picture obeys dA/dt = (Re − 46.5) A / 80, with the 80 chosen so the decay and the growth fit the film. It is not a measured growth rate, and there is no solver data behind the picture. Real solver values would be needed before this film could be labelled Computed. The swing repeats every 8 seconds of film. Strouhal numbers are not shown. Re 2000 and Re 10,000 are not shown.',
       'The chapter quotes nine critical values from Xu, Liu, Yao, Wang and He, arXiv:2509.07192, Table 5: 46.2, 47.9, 47.0, 46.9, 47.2, 46.6, 47.0, 46.7 and 46.9. Their average is 46.9. Those papers were not read for this film. The band drawn on screen is the chapter\'s "about 40" together with that compiled range, which the chapter states as about 40 to 47.',
     ],
     sources: [

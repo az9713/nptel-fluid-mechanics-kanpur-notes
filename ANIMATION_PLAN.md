@@ -110,7 +110,7 @@ Effort: S is one formula and one scene. M is several scenes or a small solver. L
 <!-- MAP-START -->
 | ID | Ch | Tag | Section | Section heading | Film | Equations | Label | Seconds | Effort |
 |---|---|---|---|---|---|---|---|---|---|
-| L01 | 1 | L1 19:37 | `#cylinder` | Flow past a cylinder: the Reynolds number and what the flow does | Why a steady wake starts to swing | 1.1 | Computed | 62 | L |
+| L01 | 1 | L1 19:37 | `#cylinder` | Flow past a cylinder: the Reynolds number and what the flow does | Why a steady wake starts to swing | 1.1 | Illustration | 62 | L |
 | L02 | 1 | L2 30:10 | `#startup` | How fast the plate drags the fluid: a diffusion equation | How motion spreads from a moving plate | 1.11, 1.12 | Exact | 47 | S |
 | L03 | 2 | L3 37:20 | `#symmetry` | The stress tensor is symmetric | Why shear stresses come in equal pairs | 2.7 | Exact | 50 | S |
 | X03 | 2 | - | `#cauchy` | The traction on an arbitrary plane | One point, many cuts | 2.6 | Exact | 58 | M |
@@ -178,7 +178,7 @@ Films are in chapter order. L22 is the model for the others.
 
 #### L01. Why a steady wake starts to swing
 
-Place: chapter 1, `#cylinder`, lecture tag L1 19:37. Length: 62 s. Label: Computed.
+Place: chapter 1, `#cylinder`, lecture tag L1 19:37. Length: 62 s. Label: Illustration.
 
 **Question:** Why does a smooth steady stream make a wake that swings from side to side?
 
