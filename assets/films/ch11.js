@@ -125,7 +125,8 @@
       }
 
       // Eddies in a patch: short curved strokes that follow the drawn velocity.
-      const shift = moving ? 0 : S, time = t * 1.5, cell = 0.2;
+      // Beat 6: the eddy lines drift at 0.3 of the mean flow, so that thin lines do not cross a pixel more than 3 times a second (flash check).
+      const shift = moving ? 0 : quiet ? 0.3 * S : S, time = t * 1.5, cell = 0.2;
       const first = Math.floor((xp - shift) / D / cell), final = Math.ceil((w - shift) / D / cell);
       const shade = (color, alpha) => {   // colour with an opacity that changes along the pipe
         const gradient = ctx.createLinearGradient(0, 0, w, 0);
