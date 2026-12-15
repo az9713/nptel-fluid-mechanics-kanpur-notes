@@ -362,8 +362,18 @@
       arrow(ctx, cx + scale + 26, cy, cx + scale + 4, cy, theme.ink, 3, 8);
     });
     faded(ctx, wake, () => {
-      line(ctx, [[cx + scale * 0.3, cy - scale * 0.7], [cx + scale * 2.4, cy - scale * 1.3]], theme.eddy, 2);
-      line(ctx, [[cx + scale * 0.3, cy + scale * 0.7], [cx + scale * 2.4, cy + scale * 1.3]], theme.eddy, 2);
+      // Wake lines start on the surface and are clipped to the outside, so they cannot cross the outline.
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      ctx.arc(cx, cy, scale, 0, Math.PI * 2, true);
+      ctx.clip('evenodd');
+      [1, -1].forEach(sign => {
+        const ang = sign * 0.95;
+        const x0 = Math.cos(ang), y0 = Math.sin(ang);
+        line(ctx, [map(x0, y0), map(2.35, sign * 1.45)], theme.eddy, 2);
+      });
+      ctx.restore();
     });
     const base = foot + fs * 1.15;
     faded(ctx, smooth(2, 4, t) * (1 - smooth(9.5, 10.5, t)), () => text('Cp = 1', pad, base, { bold: true }));
