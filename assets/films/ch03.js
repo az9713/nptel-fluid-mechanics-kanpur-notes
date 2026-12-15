@@ -214,7 +214,7 @@
       line(ctx, pts, theme.dye, 4);
       faded(ctx, smooth(25, 25.6, t), () => {
         ctx.beginPath(); ctx.arc(...P(numbers.path_bend), 5, 0, 2 * Math.PI); ctx.fillStyle = theme.dye; ctx.fill();
-        text(at(numbers.path_bend), X(5) - 8, Y(0) - fs * 1.45, { align: 'right', bold: true });
+        text(at(numbers.path_bend), X(5) - fs * 1.1, Y(0) - fs * 1.7, { align: 'right', bold: true, plate: true });
       });
     });
     // streakline: all released puffs, joined at one instant
@@ -224,7 +224,7 @@
       line(ctx, pts, theme.ink, 2.5, [8, 5]);
       faded(ctx, smooth(38.5, 39.1, t), () => {
         ctx.beginPath(); ctx.arc(...P(numbers.streak_bend), 5, 0, 2 * Math.PI); ctx.fillStyle = theme.ink; ctx.fill();
-        text(at(numbers.streak_bend), X(3.54) - fs * 1.8, Y(3.54) - fs * 2.4, { align: 'right', bold: true });
+        text(at(numbers.streak_bend), X(3.54) - fs * 1.8, Y(3.54) - fs * 2.8, { align: 'right', bold: true, plate: true });
       });
     });
     // streamline through the first puff, at this instant: y = x - 5

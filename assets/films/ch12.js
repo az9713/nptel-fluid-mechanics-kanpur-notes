@@ -71,7 +71,7 @@
     const Re = reAt(t);
 
     /* ---------- geometry ---------- */
-    const y1 = fs * 1.7, y2 = y1 + fs * 1.55;                       // header rows
+    const y1 = fs * 1.7, y2 = y1 + fs * (narrow ? 2.2 : 1.55);       // the second row sits below the evidence badge on a narrow picture
     const x0 = pad + (narrow ? 6 : 14);                              // leading edge of the plate
     const L = narrow ? w - 2 * pad - 18 : 0.47 * w - pad;            // px for one plate length; the same scale across and up
     const plateY = narrow ? 0.41 * h : 0.64 * h, viewTop = y2 + fs * 0.9;
@@ -139,7 +139,7 @@
     }));
     ticks([0.1, 0.2], 1 - smooth(26, 26.6, t), v => v.toFixed(1));
     ticks([2, 4, 6, 8], smooth(35.5, 36.1, t), v => String(v));
-    text('0', gx0 - 6, gy1 + fs * 0.35, { align: 'right' });
+    text('0', gx0 - fs * 0.85, gy1 + fs * 1.15, { align: 'right', plate: true });
     const head = gy0 - fs * 0.7;
     faded(ctx, 1 - smooth(26, 26.6, t), () => text('y / L', gx0 - fs * 2.2, head, { bold: true, plate: true }));
     faded(ctx, smooth(26.8, 27.4, t), () => text('y / δ,  δ = L/√Re', gx0 - fs * 2.2, head, { bold: true, plate: true }));

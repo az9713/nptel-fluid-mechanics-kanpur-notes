@@ -240,7 +240,7 @@
         const shown = i ? smooth(0.8, 1, p.a) : p.a * (moving ? smooth(67.6, 68, t) : smooth(57.2, 57.7, t));
         faded(ctx, shown, () => text('puff', clamp((p.l + p.r) / 2, 20, w - 20), above, { align: 'center', bold: true }));
       });
-      faded(ctx, during(62.2, 64.2, t, 0.4), () => text('the puff dies', 0.72 * w, above, { bold: true, align: 'center' }));
+      faded(ctx, during(62.2, 64.2, t, 0.4), () => text('the puff dies', pad, above - fs * 0.35, { bold: true, plate: true }));
       if (patches.length && t < 78) faded(ctx, Math.max(during(57.4, 61.8, t), smooth(67.6, 68.2, t)), () => {
         const y = yc + R + (narrow ? 10 : 14), a = patches[0].l, b = a + L20, right = a > 0.45 * w;
         line(ctx, [[a, y - 3], [a, y + 3], [a, y], [b, y], [b, y - 3], [b, y + 3]], theme.ink, 1.5);

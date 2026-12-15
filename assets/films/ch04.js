@@ -45,7 +45,7 @@
     line(ctx, [[x0, level], [x1, level]], theme.ink, 1.5);
     // control volume
     line(ctx, [[portI, yT - 10], [portE, yT - 10], [portE, yB + 8], [portI, yB + 8], [portI, yT - 10]], theme.accent, 2, [7, 5]);
-    text('control volume (fixed box)', (portI + portE) / 2, yT - 16, { align: 'center', color: theme.muted });
+    text('control volume (fixed box)', (portI + portE) / 2, yT - 16, { align: 'center', color: theme.muted, plate: true });
     // slabs: one time step of flow at each port
     faded(ctx, during(13.5, 58, t), () => {
       ctx.strokeStyle = theme.ink; ctx.lineWidth = 2;
@@ -141,8 +141,16 @@
       ctx.strokeStyle = lit ? theme.accent : theme.line; ctx.lineWidth = lit ? 2 : 1;
       ctx.strokeRect(b.x, b.y, b.w, b.h);
       text(['1: gas in a channel', '2: two liquids, one front', '3: air fills a closed tank'][i], b.x + 6, b.y + fs * 1.25, { bold: true });
-      // picture band
-      const px0 = b.x + 8, px1 = b.x + b.w - 8, py0 = b.y + fs * (i === 2 ? 3.15 : 1.8), py1 = narrow ? b.y + b.h - fs * 3.3 : b.y + b.h * 0.52;
+      // picture band. A wide font needs a taller caption band so the lamps and the parcel line stay inside the panel.
+      ctx.font = `700 ${fs}px ${ctx.filmFont}`;
+      const lampNames = ['steady', 'uniform', 'incompressible'];
+      const lampWidths = lampNames.map(name => ctx.measureText(name).width);
+      const parcelSentence = ['parcel: 1.20 → 0.60 kg/m³, changes', 'parcel: keeps its density',
+        `parcel: ${RHO1.toFixed(2)} → ${RHO2.toFixed(2)} kg/m³, changes`][i];
+      const parcelWide = narrow && ctx.measureText(parcelSentence).width > b.w - 16;
+      const lampRow = lampWidths.reduce((sum, width) => sum + width, 0) + 60 <= b.w - 8;
+      const band = narrow && (parcelWide || !lampRow) ? fs * 4.9 : fs * 3.3;
+      const px0 = b.x + 8, px1 = b.x + b.w - 8, py0 = b.y + fs * (i === 2 ? 3.15 : 1.8), py1 = narrow ? b.y + b.h - band : b.y + b.h * 0.52;
       const local = i === 0 ? clamp(t - 10, 0, 16) : i === 1 ? clamp(t - 26, 0, 16) : clamp(t - 42, 0, 14);
       faded(ctx, smooth([10, 26, 42][i] - 0.6, [10, 26, 42][i], t), () => {
         const X = x => px0 + x / LEN * (px1 - px0), mid = (py0 + py1) / 2, half = (py1 - py0) * (i === 2 ? 0.5 : 0.32);
@@ -158,7 +166,7 @@
             ctx.strokeStyle = theme.ink; ctx.lineWidth = 1.2; ctx.strokeRect(X(l), mid - half, X(r) - X(l), 2 * half);
           }
           line(ctx, [[X(3), mid - half - 6], [X(3), mid + half + 6]], theme.ink, 2, [3, 3]);
-          text('x = 3 m', X(3), mid - half - 8, { align: 'center', color: theme.muted });
+          text('x = 3 m', X(3), mid - half - Math.max(10, fs * 1.15), { align: 'center', color: theme.muted, plate: true });
         } else if (i === 1) {
           const U = 0.4, xf = -0.6 + U * (active === 3 ? 16 : local) * 0.8, cols = 48;
           for (let c = 0; c < cols; c++) {
@@ -170,7 +178,7 @@
             if (x > 0 && x < LEN - 0.4) { ctx.strokeStyle = theme.ink; ctx.lineWidth = 1.2; ctx.strokeRect(X(x), mid - half + 3, X(x + 0.4) - X(x), 2 * half - 6); }
           }
           ctx.beginPath(); ctx.arc(X(3.5), mid, 6, 0, 2 * Math.PI); ctx.fillStyle = theme.bg; ctx.fill(); ctx.strokeStyle = theme.ink; ctx.lineWidth = 2; ctx.stroke();
-          text('gauge', X(3.5), mid - half - 6, { align: 'center', color: theme.muted });
+          text('gauge', X(3.5), mid - half - Math.max(10, fs * 1.15), { align: 'center', color: theme.muted, plate: true });
         } else {
           const tau = active === 3 ? FILL : FILL * smooth(43, 55, t), rho = RHO1 + FILL_RATE * tau;
           const side = Math.min(2 * half, 0.5 * (px1 - px0)), tx = (px0 + px1) / 2 - side / 2;
@@ -181,10 +189,13 @@
         }
       });
       // lamps: filled and bold when on, hollow and plain when off
-      const names = ['steady', 'uniform', 'incompressible'];
+      const names = lampNames, r = narrow ? 5 : 6;
+      let lampX = b.x + 4;
       names.forEach((name, j) => {
-        const on = shown && LAMPS[i][j], r = narrow ? 5 : 6;
-        const lx = narrow ? b.x + 8 + [0, 0.27, 0.54][j] * b.w : b.x + 10, ly = narrow ? b.y + b.h - fs * 1.75 : b.y + b.h * 0.56 + fs * 1.2 + j * step;
+        const on = shown && LAMPS[i][j];
+        const lx = !narrow ? b.x + 10 : lampRow ? b.x + 8 + [0, 0.27, 0.54][j] * b.w : lampX;
+        if (narrow && !lampRow) lampX += 2 * r + 6 + lampWidths[j] + 4;
+        const ly = !narrow ? b.y + b.h * 0.56 + fs * 1.2 + j * step : band > fs * 4 ? b.y + b.h - band + fs * 1.25 : b.y + b.h - fs * 1.75;
         ctx.beginPath(); ctx.arc(lx + r, ly - fs * 0.35, r, 0, 2 * Math.PI);
         if (on) { ctx.fillStyle = theme.accent; ctx.fill(); }
         ctx.strokeStyle = on ? theme.ink : theme.muted; ctx.lineWidth = 1.5; ctx.stroke();
@@ -200,9 +211,13 @@
         else reading(22.6, 56, `Dρ/Dt = ${minus(l08.material_rate_x3.toFixed(3))} kg/(m³·s) at 3 m`, 0);
       }
       if (i === 1) {
-        const xf = -0.6 + 0.4 * (active === 3 ? 16 : clamp(t - 26, 0, 16)) * 0.8;
-        reading(27, 56, `gauge ${front(3.5, xf).toFixed(0)} kg/m³ (850 to 998)`, 0);
-        if (!narrow) reading(31, 56, 'each parcel keeps its density', 1);
+        const xf = -0.6 + 0.4 * (active === 3 ? 16 : clamp(t - 26, 0, 16)) * 0.8, n = front(3.5, xf).toFixed(0);
+        const gauge = `gauge ${n} kg/m³ (850 to 998)`;
+        ctx.font = `400 ${fs}px ${ctx.filmFont}`;
+        const splitGauge = ctx.measureText(gauge).width > b.w - 24;
+        reading(27, 56, splitGauge ? `gauge ${n} kg/m³` : gauge, 0);
+        if (splitGauge) reading(27, 56, '(850 to 998)', 1);
+        if (!narrow) reading(31, 56, 'each parcel keeps its density', splitGauge ? 2 : 1);
       }
       if (i === 2) {
         const tau = active === 3 ? FILL : FILL * smooth(43, 55, t);
@@ -212,7 +227,11 @@
       // beat 5: the density meter of one parcel in each panel
       faded(ctx, smooth(56.2, 57, t), () => {
         const rows = [['parcel:', '1.20 → 0.60 kg/m³', 'changes'], ['parcel:', 'keeps its density'], ['parcel:', `${RHO1.toFixed(2)} → ${RHO2.toFixed(2)} kg/m³`, 'changes']][i];
-        if (narrow) text(rows.join(' ').replace(' changes', ', changes'), rx, ry, { bold: true });   // one full-width row
+        if (narrow && parcelWide) {
+          const cut = parcelSentence.lastIndexOf(',');
+          text(cut > 0 ? parcelSentence.slice(0, cut) : parcelSentence, rx, ry - fs * 1.35, { bold: true });
+          if (cut > 0) text(parcelSentence.slice(cut + 1).trim(), rx, ry, { bold: true });
+        } else if (narrow) text(parcelSentence, rx, ry, { bold: true });
         else rows.forEach((s, j) => text(s, rx, ry + j * step, { bold: true }));                     // a panel is about 193 px wide in print
       });
     }

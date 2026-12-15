@@ -205,7 +205,11 @@
       for (const [side, v] of [[1, wallV(beta, Math.PI / 2)], [-1, wallV(beta, 1.5 * Math.PI)]]) {
         const ux = -side * v / U * 0.25;                  // half the arrow in R: Vθ < 0 at the top points toward +x
         if (Math.abs(ux) * S > 3) arrow(ctx, X(-ux), Y(side * 1.2), X(ux), Y(side * 1.2), theme.eddy, 2.2, stacked ? 7 : 9);
-        text(`${num(Math.abs(v), 0)} m/s`, X(0), Y(side * 0.6) + fs * 0.35, { align: 'center', color: theme.ink });
+        const speedText = `${num(Math.abs(v), 0)} m/s`;
+        ctx.font = `400 ${fs}px ${ctx.filmFont}`;
+        const outside = ctx.measureText(speedText).width > S * 1.15;
+        const yLabel = outside ? (side > 0 ? Y(1.45) - fs * 0.2 : Y(-1.45) + fs * 1.2) : Y(side * 0.6) + fs * 0.35;
+        text(speedText, X(0), yLabel, { align: 'center', color: theme.ink, plate: outside });
       }
     });
     // the circulation Γ, counterclockwise, as a ring with an arrowhead in the middle of the cylinder

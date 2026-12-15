@@ -114,7 +114,7 @@
     const styles = STYLES(theme);
 
     /* ---------- geometry ---------- */
-    const y1 = fs * 1.7, y2 = y1 + fs * 1.55;                         // header rows
+    const y1 = fs * 1.7, y2 = y1 + fs * (narrow ? 2.2 : 1.55);         // the second row sits below the evidence badge on a narrow picture
     const x0 = pad + (narrow ? 6 : 10);                                // leading edge of the plate
     const right = narrow ? w - pad : 0.54 * w;                         // right edge of the plate view
     const Lpx = (right - x0 - 6) / 1.15, uw = 0.15 * Lpx;              // px for one plate length; px for u = U in a profile
@@ -282,7 +282,7 @@
       STATIONS.forEach((x, i) => {
         const lx = pad, ly = (narrow ? u1 : gy0 + fs * 0.4) + fs * (0.2 + 1.15 * i), [color, width, dash] = styles[i];
         line(ctx, [[lx, ly - fs * 0.35], [lx + fs * 1.8, ly - fs * 0.35]], color, width, dash);
-        text(`x = ${x} m`, lx + 6 + fs * 1.8, ly);
+        text(`x = ${x} m`, lx + fs * 0.55 + fs * 1.8, ly, { plate: true });
       });
     });
     faded(ctx, smooth(41, 42, t), () => {

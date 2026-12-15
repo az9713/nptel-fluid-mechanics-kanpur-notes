@@ -25,11 +25,17 @@
       const pad = 8, picture = ctx.filmWidth || 0, height = ctx.filmHeight || 0;
       let size = Math.max(MIN_LABEL, px);
       const setFont = s => { ctx.font = `${bold ? '700' : '400'} ${s}px ${ctx.filmFont}`; };
+      const badge = () => (ctx.filmAvoid || [])[0];
       const limit = () => {
         if (!picture) return Infinity;
-        if (align === 'center') return Math.max(MIN_LABEL, picture - 2 * pad);
-        if (align === 'right') return Math.max(MIN_LABEL, x - pad);
-        return Math.max(MIN_LABEL, picture - pad - x);
+        let room = align === 'center' ? picture - 2 * pad : align === 'right' ? x - pad : picture - pad - x;
+        const box = badge();
+        // A label in the evidence badge's band stays left of the badge, including its border.
+        if (box && y - size < box.b + 2 && y + size * 0.35 > box.t) {
+          if (align === 'left' && x < box.l) room = Math.min(room, box.l - 6 - x);
+          if (align === 'center' && x < box.l - 8) room = Math.min(room, 2 * (box.l - 6 - x));
+        }
+        return Math.max(MIN_LABEL, room);
       };
       ctx.letterSpacing = '0' + 'px';
       setFont(size);
@@ -41,7 +47,13 @@
       }
       let lines = [string], spacing = 0;
       const tooWide = () => ctx.measureText(string).width > room + 0.5;
-      if (picture && tooWide() && string.includes(' ') && ctx.measureText(string).width > room * 1.08) {
+      // Squeeze a line that is only a little too wide before wrapping it onto the row below.
+      if (picture && tooWide()) {
+        const width = ctx.measureText(string).width, count = Math.max(1, string.length - 1);
+        const squeeze = Math.min(0.8, (width - room) / count + 0.02);
+        if (width - squeeze * count <= room + 0.5) { spacing = -squeeze; ctx.letterSpacing = `${spacing}px`; }
+      }
+      if (picture && !spacing && tooWide() && string.includes(' ') && ctx.measureText(string).width > room * 1.08) {
         const words = string.split(' ');
         let best = null, widest = Infinity;
         for (let i = 1; i < words.length; i++) {
@@ -155,10 +167,8 @@
     ctx.font = `700 ${size.fs}px ${theme.font}`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.letterSpacing = '0' + 'px';
     const badgeText = ctx.measureText(film.label);
-    const badgeWidth = badgeText.width + size.fs;
-    const badgeX = w - 6 - badgeWidth / 2, badgeY = 5 + size.fs * 1.17;
-    ctx.filmAvoid = [{ l: badgeX - badgeText.actualBoundingBoxLeft, r: badgeX + badgeText.actualBoundingBoxRight,
-      t: badgeY - badgeText.actualBoundingBoxAscent, b: badgeY + badgeText.actualBoundingBoxDescent }];
+    const badgeWidth = badgeText.width + size.fs, badgeLeft = w - badgeWidth - 6, badgeTop = 5, badgeHeight = size.fs * 1.6;
+    ctx.filmAvoid = [{ l: badgeLeft - 3, r: w - 2, t: badgeTop - 2, b: badgeTop + badgeHeight + 3 }];
     ctx.filmBoxes = [];
     ctx.save(); film.draw(ctx, t, size, theme, kit); ctx.restore();
     ctx.filmAvoid = []; ctx.filmBoxes = [];
