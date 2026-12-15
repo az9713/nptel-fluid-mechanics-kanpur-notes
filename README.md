@@ -36,6 +36,8 @@ Explore the [source map](https://az9713.github.io/nptel-fluid-mechanics-kanpur-n
 and [numerical lab](https://az9713.github.io/nptel-fluid-mechanics-kanpur-notes/numerical-lab.html).
 The preview above opens the live GitHub Pages edition, served from `index.html`.
 
+How the explainer films were built, and how the AI agents planned, coded and checked them, is described in [docs/HOW_THIS_WAS_BUILT.md](docs/HOW_THIS_WAS_BUILT.md).
+
 ## Run locally
 
 Open `index.html` after downloading the repository. To rebuild and check it:
