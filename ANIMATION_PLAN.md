@@ -751,7 +751,7 @@ Place: chapter 15, `#pressure`, lecture tag L30A 24:19. Length: 58 s. Label: Exa
 | 37-48 | Front and rear pressure arrows cancel. | Front and rear pushes cancel exactly. This ideal flow gives no drag. |
 | 48-58 | The rear flow fades. A real wake outline appears with a label for the next section. | Real fluid loses energy near the wall and cannot finish this climb. It separates, and drag appears. |
 
-**Numbers:** Cp = 1, −3 and 1; zero at 30°. The last picture is a drawing and has the label "Illustration".
+**Numbers:** Cp = 1, −3 and 1; zero at 30°. The last picture adds a dashed wake sketch. The evidence label stays Exact, because the pressure and the streamlines are the ideal solution.
 
 #### L31. How circulation makes lift
 
