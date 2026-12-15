@@ -357,7 +357,7 @@
       text('speed 18.8207 m/s', pad, base + fs * 1.35);
     });
     faded(ctx, smooth(14, 17, t) * (1 - smooth(21, 22, t)), () => text('suction −265.665 Pa', pad, base, { bold: true }));
-    faded(ctx, smooth(27, 29, t) * (1 - smooth(34.4, 35.4, t)), () => text('4000 W', pad, base, { bold: true }));
+    faded(ctx, smooth(27, 29, t) * (1 - smooth(34.4, 35.4, t)), () => text('power 4000 W', pad, base, { bold: true }));
     faded(ctx, smooth(37.2, 39, t), () => {
       text('shaft 500 W', pad, base, { bold: true });
       text('8×', pad + 130, base, { bold: true });
