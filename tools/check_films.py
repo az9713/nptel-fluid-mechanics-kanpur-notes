@@ -41,9 +41,13 @@ SHOWN = {
     'L32': [[], ['times the distance', 'two times the thickness'], [], ['1.72079', '0.664115'], ['0.332057', 'front edge']],
     'X32': [[], [], ['assumed Pohlhausen profile', '2 + Λ/6', 'Λ = −12'], ['2 + Λ/6', 'Λ = −12']],
 }
+from film_numbers_b import ALWAYS_B, SHOWN_B, check_batch_b
+
 # Labels that the storyboard requires, with the film times at which they must be visible.
 ALWAYS = {'L05': [('slow motion', 0, 68)], 'X05': [('flow time', 0, 62)], 'L06': [('shear rate 0.1', 0, 66)],
           'L07': [('time compressed', 59, 70)], 'L08': [('time compressed', 43, 55.5)], 'L22': [('time is compressed', 55, 110), ('view moves with the mean flow', 79.5, 95)], 'L26': [('slow motion', 28, 40.5), ('slow motion', 42, 52)], 'X32': [('assumed Pohlhausen profile', 27, 50), ('wall slope 2 + Λ/6', 25, 50)]}
+SHOWN.update(SHOWN_B)
+ALWAYS.update(ALWAYS_B)
 
 # Record each text that a film draws: string, size, opacity and box in CSS pixels.
 RECORD = '''(() => {
@@ -990,6 +994,9 @@ def check_numbers(fid, numbers):
             if abs(film - mine) > 1e-6 * max(1, abs(mine)) or round(mine, places) != want:
                 bad.append(f'number {key}: film {film}, check {mine}, plan {want}')
         return bad + ([f'densities {numbers["light"]}, {numbers["dense"]}'] if (numbers['light'], numbers['dense']) != (850, 998) else [])
+    batch = check_batch_b(fid, numbers)
+    if batch is not None:
+        return batch
     return ['no number check is written for this film']
 
 def text_problems(texts, width, height):
