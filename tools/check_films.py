@@ -132,6 +132,9 @@ def check_film(page, fid, plan, fail):
         fail('the controls are not Play/Pause and Replay')
     for problem in check_numbers(fid, film['numbers']):
         fail(problem)
+    drawn = page.evaluate(FLOOR)
+    if min(drawn) < 12:
+        fail(f'kit.text draws text at {min(drawn)} px when a smaller size is asked for (floor 12 px)')
 
     # The middle of each beat: caption on the page, and the same picture twice.
     heights = set()
@@ -204,39 +207,72 @@ def state(page, fid):
     return page.evaluate('i => FluidFilms.state(i)', fid)
 
 
+# Scroll the window. 'bottom', f: f of the picture height is above the lower edge of the window (the controls are below it).
+# 'top', f: only the lower f of the picture is in the window, at its top edge (the controls are in view).
+# 'controls': the lower edge of the controls row is 8 px above the lower edge of the window.
+SCROLL = '''(figure, [how, f]) => {
+  const c = figure.querySelector('.film-live .film-picture').getBoundingClientRect(), k = figure.querySelector('.film-controls').getBoundingClientRect();
+  const y = how === 'bottom' ? c.top + f * c.height - innerHeight : how === 'top' ? c.top + (1 - f) * c.height : k.bottom + 8 - innerHeight;
+  scrollTo({top: scrollY + y, behavior: 'instant'});
+}'''
+
+
+def scroll(page, fid, how, fraction=0):
+    page.locator(f'#film-{fid}').evaluate(SCROLL, [how, fraction])
+
+
 def check_playback(page, fid, fail):
-    """Start in view, pause out of view, keyboard, and the end of the film."""
-    picture = page.locator(f'#film-{fid} .film-live .film-picture')
+    """Start only with picture and controls in view, pause when either leaves, keyboard, and the end of the film."""
     toggle, replay = page.locator(f'#film-{fid} button').all()
     if state(page, fid)['playing'] or state(page, fid)['t']:
         fail('the film started before it was in view')
 
-    def visible(fraction):   # put this fraction of the picture above the lower edge of the window
-        picture.evaluate('(c, f) => { const r = c.getBoundingClientRect(); scrollTo({top: scrollY + r.top + f * r.height - innerHeight, behavior: "instant"}); }', fraction)
-        page.wait_for_timeout(350)
-    visible(0.5)
-    if state(page, fid)['playing']:
-        fail('the film starts with 50% in view')
-    visible(0.65)
-    if not state(page, fid)['playing'] or state(page, fid)['t'] <= 0:
-        fail('the film does not start with 65% in view')
-    box = toggle.bounding_box()
-    if toggle.text_content() != 'Pause' or not (0 <= box['y'] and box['y'] + box['height'] <= page.viewport_size['height'] + 1):
-        fail('the Pause button is not in view while the film plays')
-    visible(-0.5)
-    if state(page, fid)['playing']:
+    def stays(playing, how, fraction=0, wait=600):   # "must not change": a fixed wait
+        scroll(page, fid, how, fraction)
+        page.wait_for_timeout(wait)
+        return state(page, fid)['playing'] == playing
+
+    def becomes(playing, how, fraction=0):   # "must change": wait for the state, so that a slow machine does not fail
+        scroll(page, fid, how, fraction)
+        try:
+            page.wait_for_function('([i, p]) => { const s = FluidFilms.state(i); return s.playing === p && (!p || s.t > 0); }',
+                                   arg=[fid, playing], timeout=3000)
+        except Exception:
+            return False
+        return True
+
+    def pause_in_view():
+        box, height = toggle.bounding_box(), page.viewport_size['height']
+        if toggle.text_content() != 'Pause' or not (0 <= box['y'] and box['y'] + box['height'] <= height):
+            fail('the Pause button is not in view while the film plays')
+
+    if not stays(False, 'bottom', 0.5):
+        fail('the film starts with 50% of the picture in view')
+    if not stays(False, 'bottom', 0.65, 1000):
+        fail('the film starts with 65% of the picture in view and the controls out of view')
+    if not stays(False, 'top', 0.5, 1000):
+        fail('the film starts with the controls in view and only 50% of the picture')
+    if not becomes(True, 'controls') or state(page, fid)['t'] <= 0:
+        fail('the film does not start with the picture and the controls in view')
+    pause_in_view()
+    if not becomes(False, 'bottom', 1.0):
+        fail('the film does not pause when the controls leave the view')
+    if not becomes(True, 'controls'):
+        fail('the film does not continue when the controls are in view again')
+    pause_in_view()
+    if not becomes(False, 'bottom', -0.5):
         fail('the film does not pause when it leaves the view')
-    visible(1.1)
-    if not state(page, fid)['playing']:
+    if not becomes(True, 'controls'):
         fail('the film does not continue when it is in view again')
+    pause_in_view()
     toggle.focus()
     page.keyboard.press('Enter')
     before = state(page, fid)
     page.wait_for_timeout(300)
     if before['playing'] or state(page, fid)['t'] != before['t'] or toggle.get_attribute('aria-label')[:4] != 'Play':
         fail('Pause does not work from the keyboard')
-    visible(-0.5), visible(1.1)
-    if state(page, fid)['playing']:
+    scroll(page, fid, 'bottom', -0.5), page.wait_for_timeout(300)
+    if not stays(False, 'controls'):
         fail('a film that the reader paused starts again by itself')
     toggle.focus()
     page.keyboard.press('Space')
@@ -247,12 +283,52 @@ def check_playback(page, fid, fail):
     page.keyboard.press('Enter')
     if not state(page, fid)['playing'] or state(page, fid)['t'] >= before['t']:
         fail('Replay does not work from the keyboard')
+    pause_in_view()
     seconds = page.evaluate('i => FluidFilms.list().find(f => f.id === i).seconds', fid)
     page.evaluate('([i, t]) => { FluidFilms.seek(i, t); FluidFilms.play(i); }', [fid, seconds - 0.2])
     page.wait_for_timeout(700)
-    visible(-0.5), visible(1.1)
-    if state(page, fid)['playing'] or state(page, fid)['t'] != seconds:
+    scroll(page, fid, 'bottom', -0.5), page.wait_for_timeout(300)
+    if not stays(False, 'controls') or state(page, fid)['t'] != seconds:
         fail('the film does not stop on its final picture')
+
+
+OVERLAP = '''figure => {
+  const c = figure.querySelector('.film-live .film-picture').getBoundingClientRect(), k = figure.querySelector('.film-controls');
+  const r = k.getBoundingClientRect();
+  return {below: r.top >= c.bottom - 0.5, position: getComputedStyle(k).position};
+}'''
+
+
+def check_controls(page, fid, fail):
+    """The controls row is below the picture and never covers it: light and dark, normal and large text, at several scroll positions."""
+    figure = page.locator(f'#film-{fid}')
+    toggles = [page.locator('#theme-toggle'), page.locator('#text-toggle')]
+    for theme, large in itertools.product((False, True), (False, True)):
+        for button in toggles[:theme] + toggles[1:1 + large]:
+            button.click()
+        for how, fraction in (('bottom', 0.3), ('bottom', 0.65), ('bottom', 1.0), ('top', 0.5), ('controls', 0)):
+            scroll(page, fid, how, fraction)
+            found = figure.evaluate(OVERLAP)
+            if not found['below'] or found['position'] != 'static':
+                fail(f'the controls cover the picture ({how} {fraction}, {"other theme" if theme else "first theme"}'
+                     f'{", large text" if large else ""}, position {found["position"]})')
+        for button in toggles[:theme] + toggles[1:1 + large]:
+            button.click()
+
+
+# Ask kit.text for small sizes. It must draw at 12 px or more.
+FLOOR = '''() => { const c = document.createElement('canvas').getContext('2d'); c.filmFont = 'serif';
+  return [1, 6, 10, 11.9].map(px => { FluidFilms.kit.text(c, 'probe', 0, 20, {px}); return parseFloat(c.font.match(/([\\d.]+)px/)[1]); }); }'''
+
+
+def font_literals():
+    """Font sizes under 12 px that are written in the film scripts directly, not through kit.text."""
+    bad = []
+    for path in sorted((ROOT / 'assets' / 'films').glob('*.js')):
+        text = read(path)
+        bad += [f'{path.name}: font size literal {m[0]}' for m in re.finditer(r'(?<![\w.$])(\d+(?:\.\d+)?)px\b', text) if float(m[1]) < 12]
+        bad += [f'{path.name}: MIN_LABEL = {m[1]}' for m in re.finditer(r'MIN_LABEL = (\d+(?:\.\d+)?)', text) if float(m[1]) < 12]
+    return bad
 
 
 def check_pair(page, fid, fail):
@@ -264,8 +340,8 @@ def check_pair(page, fid, fail):
         if playing() != [target]:
             fail(f'after Play on {target}, these films play: {playing()}')
     for target in (copy, fid):
-        page.locator(f'#film-{target} .film-live .film-picture').scroll_into_view_if_needed()
-        page.wait_for_timeout(300)
+        scroll(page, target, 'controls')
+        page.wait_for_timeout(500)
         if len(playing()) != 1:
             fail(f'with two films on the page, {len(playing())} play')
 
@@ -276,6 +352,16 @@ def check_stills(page, fid, plan, fail):
     page.wait_for_timeout(500)
     if state(page, fid)['playing'] or state(page, fid)['t']:
         fail('reduced motion: the film starts')
+    if figure.locator('.film-live').is_visible():
+        fail('reduced motion: the moving picture is visible')
+    # The hidden picture never enters the view, so the CSS alone keeps the film still. Show the picture and its
+    # controls, so that only the player's own reduced-motion rule (plan 5.3) can stop the start.
+    shown = page.add_style_tag(content='.film-live{display:block!important}')
+    scroll(page, fid, 'controls')
+    page.wait_for_timeout(1600)
+    if state(page, fid)['playing'] or state(page, fid)['t']:
+        fail('reduced motion: the film starts when its picture and controls are in view')
+    shown.evaluate('s => s.remove()')
     if figure.locator('.film-live').is_visible():
         fail('reduced motion: the moving picture is visible')
     if figure.locator('.film-stills .film-caption:visible').all_text_contents() != [c for _, _, c in plan['beats']]:
@@ -343,6 +429,7 @@ def main():
         else:
             failures.append(f'{path.name}: body digest {actual}, page record {recorded}, accepted {accepted}')
     print(f'Chapter bodies: {same} of {len(chapters)} have the same digest as their page record and as {" and ".join(sources)}.')
+    failures += font_literals()
     if len(chapters) != 17:
         failures.append(f'{len(chapters)} chapter pages, expected 17')
 
@@ -385,6 +472,7 @@ def main():
                 for fid, plan in present.items():
                     fail = lambda message, f=fid: failures.append(f'{where}, {f}: {message}')
                     check_playback(page, fid, fail)
+                    check_controls(page, fid, fail)
                     check_film(page, fid, plan, fail)
                     if not args.font:   # the print picture is drawn at load, before the test font
                         check_print(page, fid, plan, fail)
