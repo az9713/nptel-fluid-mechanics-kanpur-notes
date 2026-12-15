@@ -37,10 +37,13 @@ SHOWN = {
     'L26': [['solid disk'], ['free vortex', 'r > 0'], ['shear flow'], ['vorticity']],
     'L27': [['a = 0.50', '(1, 0.50)'], ['−0.50', '1.00 m²/s'], ['square grid'], ['corner']],
     'X26': [['ideal vortex', 'c = 1', '2π'], ['constant density', 'conservative body force'], ['viscous vortex', 'Lamb–Oseen'], ['side by side']],
+    'L31': [['no lift'], ['β = 0.5', '30°', '150°'], ['−75.40 N/m'], ['β = 1', 'β = 1.5', '2.618R'], ['2.618R']],
+    'L32': [[], ['times the distance', 'two times the thickness'], [], ['1.72079', '0.664115'], ['0.332057', 'front edge']],
+    'X32': [[], [], ['assumed Pohlhausen profile', '2 + Λ/6', 'Λ = −12'], ['2 + Λ/6', 'Λ = −12']],
 }
 # Labels that the storyboard requires, with the film times at which they must be visible.
 ALWAYS = {'L05': [('slow motion', 0, 68)], 'X05': [('flow time', 0, 62)], 'L06': [('shear rate 0.1', 0, 66)],
-          'L07': [('time compressed', 59, 70)], 'L08': [('time compressed', 43, 55.5)], 'L22': [('time is compressed', 55, 110), ('view moves with the mean flow', 79.5, 95)], 'L26': [('slow motion', 28, 40.5), ('slow motion', 42, 52)]}
+          'L07': [('time compressed', 59, 70)], 'L08': [('time compressed', 43, 55.5)], 'L22': [('time is compressed', 55, 110), ('view moves with the mean flow', 79.5, 95)], 'L26': [('slow motion', 28, 40.5), ('slow motion', 42, 52)], 'X32': [('assumed Pohlhausen profile', 27, 50), ('wall slope 2 + Λ/6', 25, 50)]}
 
 # Record each text that a film draws: string, size, opacity and box in CSS pixels.
 RECORD = '''(() => {
@@ -559,8 +562,350 @@ def numbers_ch13(fid, numbers):
     return ['no number check is written for this film']
 
 
+# Chapter 15 films (L31): number checks.
+_ch15_U = 10.0
+
+
+_ch15_R = 0.1
+
+
+_ch15_RHO = 1.2
+
+
+def _ch15_gamma(beta):
+    return 4 * math.pi * _ch15_U * _ch15_R * beta
+
+
+def _ch15_velocity(beta, r, theta):
+    """(V_r, V_θ) in m/s from (15.9)."""
+    g = _ch15_gamma(beta)
+    return (_ch15_U * (1 - _ch15_R ** 2 / r ** 2) * math.cos(theta),
+            -_ch15_U * (1 + _ch15_R ** 2 / r ** 2) * math.sin(theta) + g / (2 * math.pi * r))
+
+
+def _ch15_bisect(f, lo, hi, n=200):
+    flo = f(lo)
+    for _ in range(n):
+        mid = (lo + hi) / 2
+        fm = f(mid)
+        if (fm > 0) == (flo > 0):
+            lo, flo = mid, fm
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def _ch15_psi_polar(beta, x, y):
+    """ψ/(UR) from (15.8) in polar form: (s − 1/s) sin θ − 2β ln s, s = r/_ch15_R, with x, y in units of _ch15_R."""
+    s, th = math.hypot(x, y), math.atan2(y, x)
+    return (s - 1 / s) * math.sin(th) - 2 * beta * math.log(s)
+
+
+def numbers_ch15(fid, numbers):
+    if fid != 'L31':
+        return ['no number check is written for this film']
+    bad = []
+    if (numbers['U'], numbers['R'], numbers['rho']) != (10, 0.1, 1.2):
+        bad.append(f'inputs {numbers["_ch15_U"]}, {numbers["_ch15_R"]}, {numbers["rho"]}')
+    if abs(numbers['gamma_per_beta'] - _ch15_gamma(1)) > 1e-12 or abs(numbers['running']['gamma'] - 6.283185) > 1e-6:
+        bad.append(f'circulation: film {numbers["running"]["gamma"]}, chapter 6.283185')
+
+    # (15.10): the zeros of V_θ on the wall by bisection (not by the arcsine of the film), planned 30°, 150° and 90°.
+    plan = {0: (0.0, 180.0), 0.5: (30.0, 150.0), 1: (90.0, 90.0)}
+    for item in numbers['surface_stagnation']:
+        b = item['beta']
+        vt = lambda th: _ch15_velocity(b, _ch15_R, th)[1]
+        if b < 1:
+            mine = (_ch15_bisect(vt, -0.3, math.pi / 2 - 1e-9 if b > 0 else 0.3), _ch15_bisect(lambda th: -vt(th), math.pi / 2 + 1e-9, math.pi + 0.3))
+            mine = tuple(math.degrees(v) for v in mine)
+        else:   # β = 1: V_θ has a double zero at the shoulder, so find the minimum of |V_θ| on a fine grid instead
+            th = min((i * math.pi / 40000 for i in range(40001)), key=lambda t: abs(vt(t)))
+            mine = (math.degrees(th), math.degrees(th))
+        for film, m, want in zip(item['angles_deg'], mine, plan[b]):
+            if abs(film - m) > (2e-3 if b == 1 else 1e-9) or abs(film - want) > 1e-9:
+                bad.append(f'surface angle at beta {b}: film {film}, check {m}, plan {want}')
+    x, y = numbers['stagnation_point_m']
+    vr, vt = _ch15_velocity(0.5, math.hypot(x, y), math.atan2(y, x))
+    if abs(x - 0.08660) > 5e-6 or abs(y - 0.05) > 1e-12 or math.hypot(vr, vt) > 1e-9:
+        bad.append(f'stagnation point {x}, {y}: speed {math.hypot(vr, vt)}')
+
+    # (15.11): the zero of V_θ(r, π/2) at β = 1.5 by bisection, and ψ at that point by quadrature of −V_θ dr (ψ = 0 on the wall).
+    e = numbers['exterior']
+    root = _ch15_bisect(lambda r: _ch15_velocity(1.5, r, math.pi / 2)[1], 1.0001 * _ch15_R, 20 * _ch15_R)
+    n = 4000
+    h = (root - _ch15_R) / n
+    simpson = sum((1 if i in (0, n) else 4 if i % 2 else 2) * -_ch15_velocity(1.5, _ch15_R + i * h, math.pi / 2)[1] for i in range(n + 1)) * h / 3 / (_ch15_U * _ch15_R)
+    if (abs(e['r_over_R'] - root / _ch15_R) > 1e-9 or round(root / _ch15_R, 6) != 2.618034 or abs(e['r_m'] - 0.261803) > 5e-7
+            or abs(e['psi_over_UR'] - simpson) > 1e-9 or round(simpson, 6) != -0.651203):
+        bad.append(f'exterior point: film {e}, bisection {root / _ch15_R}, quadrature of psi {simpson}')
+    if abs(e['psi_over_UR'] - _ch15_psi_polar(1.5, 0, e['r_over_R'])) > 1e-12:
+        bad.append('psi at the exterior point differs from (15.8)')
+
+    # Wall speeds, pressure from Bernoulli (15.4) with the wall speed from (15.9), and the force by midpoint quadrature of (15.6).
+    ws, wp, lift = numbers['wall_speeds_mps'], numbers['wall_pressure'], numbers['lift']
+    top, bottom = _ch15_velocity(0.5, _ch15_R, math.pi / 2)[1], _ch15_velocity(0.5, _ch15_R, 1.5 * math.pi)[1]
+    if abs(ws['top'] - top) > 1e-9 or abs(ws['bottom'] - bottom) > 1e-9 or (round(top, 6), round(bottom, 6)) != (-10, 30):
+        bad.append(f'wall speeds: film {ws}, check {top}, {bottom}, chapter -10 and +30')
+    dyn = _ch15_RHO * _ch15_U ** 2 / 2
+    p_top, p_bottom = (_ch15_U ** 2 - top ** 2) * _ch15_RHO / 2, (_ch15_U ** 2 - bottom ** 2) * _ch15_RHO / 2
+    if abs(wp['pa_top'] - p_top) > 1e-9 or abs(wp['pa_bottom'] - p_bottom) > 1e-9 or abs(wp['cp_top'] - p_top / dyn) > 1e-12 or abs(wp['cp_bottom'] - p_bottom / dyn) > 1e-12 \
+            or (round(p_top, 6), round(p_bottom, 6)) != (0, -480):
+        bad.append(f'pressure at the shoulders: film {wp}, check {p_top}, {p_bottom}, chapter 0 and -480 Pa')
+    m = 720
+    fx = fy = 0.0
+    for i in range(m):
+        th = 2 * math.pi * (i + 0.5) / m
+        vr, vt = _ch15_velocity(0.5, _ch15_R, th)
+        p = _ch15_RHO / 2 * (_ch15_U ** 2 - vr ** 2 - vt ** 2)
+        fx += -p * math.cos(th) * _ch15_R * 2 * math.pi / m
+        fy += -p * math.sin(th) * _ch15_R * 2 * math.pi / m
+    g = _ch15_gamma(0.5)
+    if abs(fx) > 1e-9 or abs(fy - lift['force_N_per_m']) > 1e-9 or abs(fy + _ch15_RHO * _ch15_U * g) > 1e-9 or round(fy, 2) != -75.40:
+        bad.append(f'lift: film {lift["force_N_per_m"]}, quadrature {fy}, -rho _ch15_U Gamma {-_ch15_RHO * _ch15_U * g}, drag {fx}')
+    if abs(lift['cl'] - fy / (_ch15_RHO * _ch15_U ** 2 * _ch15_R)) > 1e-9:
+        bad.append(f'lift coefficient {lift["cl"]}')
+    # Reversing the circulation reverses the lift, and zero circulation gives zero lift (the two tests of the chapter).
+    for beta, want in ((-0.5, -fy), (0.0, 0.0)):
+        total = 0.0
+        for i in range(m):
+            th = 2 * math.pi * (i + 0.5) / m
+            vr, vt = _ch15_velocity(beta, _ch15_R, th)
+            total += -_ch15_RHO / 2 * (_ch15_U ** 2 - vr ** 2 - vt ** 2) * math.sin(th) * _ch15_R * 2 * math.pi / m
+        if abs(total - want) > 1e-9:
+            bad.append(f'lift at beta {beta}: {total}, want {want}')
+
+    # The film's velocity against central differences of ψ from the polar form of (15.8): u = ∂ψ/∂y, v = −∂ψ/∂x (15.1).
+    d = 1e-5
+    for s in numbers['velocity_samples']:
+        b, x, y = s['beta'], s['x'], s['y']
+        u = (_ch15_psi_polar(b, x, y + d) - _ch15_psi_polar(b, x, y - d)) / (2 * d)
+        v = -(_ch15_psi_polar(b, x + d, y) - _ch15_psi_polar(b, x - d, y)) / (2 * d)
+        if abs(u - s['uv'][0]) > 1e-8 or abs(v - s['uv'][1]) > 1e-8:
+            bad.append(f'velocity at beta {b}, ({x}, {y}): film {s["uv"]}, differences of psi {u}, {v}')
+
+    # Points of the film's separatrix: on the level ψ_s of (15.8), and the saddle point has zero velocity.
+    sp = numbers['separatrix_points']
+    worst = max(abs(_ch15_psi_polar(1.5, x, y) - sp['level']) for x, y in sp['points'])
+    if worst > 1e-8 or abs(sp['level'] - simpson) > 1e-9 or len(sp['points']) < 20:
+        bad.append(f'separatrix points: worst level error {worst}, level {sp["level"]}, {len(sp["points"])} points')
+    rs = e['r_over_R']
+    u = (_ch15_psi_polar(1.5, 0, rs + d) - _ch15_psi_polar(1.5, 0, rs - d)) / (2 * d)
+    v = -(_ch15_psi_polar(1.5, d, rs) - _ch15_psi_polar(1.5, -d, rs)) / (2 * d)
+    if math.hypot(u, v) > 1e-7:
+        bad.append(f'velocity at the exterior stagnation point: {u}, {v}')
+    return bad
+
+
+# Chapter 16 films (L32, X32): number checks.
+def _ch16_ch16_topfer(step, end=14.0):
+    """Toepfer scaling, one integration and no shooting (a different method from the film).
+    Integrate g''' + g g''/2 = 0 with g(0) = g'(0) = 0, g''(0) = 1 by the explicit midpoint (second-order) rule.
+    If g'(inf) = lam, then F(eta) = c g(c eta) with c = lam^(-1/2) solves the Blasius problem and F''(0) = lam^(-3/2)."""
+    y = [0.0, 0.0, 1.0]
+    rows = [(0.0, 0.0, 0.0)]                      # z, g, g'
+    rate = lambda v: (v[1], v[2], -0.5 * v[0] * v[2])
+    for i in range(round(end / step)):
+        k1 = rate(y)
+        mid = [a + step / 2 * b for a, b in zip(y, k1)]
+        y = [a + step * b for a, b in zip(y, rate(mid))]
+        rows.append(((i + 1) * step, y[0], y[1]))
+    return y[1], rows
+
+
+def _ch16_ch16_blasius(step):
+    """F''(0), F'(eta), F(eta), from Toepfer scaling at one step size."""
+    lam, rows = _ch16_ch16_topfer(step)
+    c = lam ** -0.5
+    def at(eta, k):                               # k = 1: g, k = 2: g'
+        z = c * eta / step
+        i = int(z)
+        return rows[i][k] + (rows[i + 1][k] - rows[i][k]) * (z - i)
+    return lam ** -1.5, (lambda eta: c * c * at(eta, 2)), (lambda eta: c * at(eta, 1))
+
+
+def _ch16_ch16_fine():
+    """Richardson extrapolation of two midpoint runs: all values to about 1e-9."""
+    a1, f1, g1 = _ch16_ch16_blasius(2e-3)
+    a2, f2, g2 = _ch16_ch16_blasius(1e-3)
+    rich = lambda u, v: (4 * v - u) / 3
+    a = rich(a1, a2)
+    fprime = lambda eta: rich(f1(eta), f2(eta))
+    fvalue = lambda eta: rich(g1(eta), g2(eta))
+    return a, fprime, fvalue
+
+
+def numbers_ch16(fid, numbers):
+    if fid == 'X32':
+        return _ch16_ch16_check_x32(numbers)
+    if fid != 'L32':
+        return ['no number check is written for this film']
+    bad = []
+    a, fprime, fvalue = _ch16_ch16_fine()
+    # F''(0): Toepfer scaling against the film's shooting. Chapter 16 (#similarity) gives 0.332057336; the plan gives 0.332057.
+    if abs(numbers['wall_slope'] - a) > 5e-8:
+        bad.append(f'wall_slope: film {numbers["wall_slope"]}, check {a}')
+    if abs(numbers['wall_slope'] - 0.332057336) > 5e-9 or round(numbers['wall_slope'], 6) != 0.332057:
+        bad.append(f'wall_slope {numbers["wall_slope"]}, chapter 16 0.332057336, plan 0.332057')
+    # A: the film integrates 1 - F' along the shot. Here: A is the limit of eta - F(eta), which uses F and not F'.
+    eta_far = 9.0
+    A = eta_far - fvalue(eta_far)
+    if abs(numbers['displacement_integral'] - A) > 5e-7 or round(numbers['displacement_integral'], 5) != 1.72079:
+        bad.append(f'A: film {numbers["displacement_integral"]}, check {A}, plan 1.72079')
+    if abs(numbers['displacement_integral'] - 1.7207887) > 2e-6:
+        bad.append(f'A {numbers["displacement_integral"]}, chapter 16 1.7207887 (trapezoid)')
+    # B: Simpson quadrature of F'(1 - F') on the scaled solution, and the chapter's identity B = 2 F''(0).
+    n, top = 4000, 9.0
+    h = top / n
+    simpson = sum((1 if i in (0, n) else 4 if i % 2 else 2) * fprime(i * h) * (1 - fprime(i * h)) for i in range(n + 1)) * h / 3
+    if abs(numbers['momentum_integral'] - simpson) > 5e-7:
+        bad.append(f'B: film {numbers["momentum_integral"]}, Simpson check {simpson}')
+    if abs(numbers['momentum_integral'] - 2 * a) > 5e-7 or round(numbers['momentum_integral'], 6) != 0.664115:
+        bad.append(f'B: film {numbers["momentum_integral"]}, 2 F\'\'(0) = {2 * a}, plan 0.664115')
+    # eta99: bisection on the scaled solution. Chapter 16 gives 4.909997.
+    lo, hi = 3.0, 7.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if fprime(mid) < 0.99 else (lo, mid)
+    eta99 = (lo + hi) / 2
+    if abs(numbers['eta99'] - eta99) > 1e-6 or abs(numbers['eta99'] - 4.909997) > 2e-5:
+        bad.append(f'eta99: film {numbers["eta99"]}, check {eta99}, chapter 4.909997')
+    # Stations, scales and thicknesses of the running plate (U = 10 m/s, nu = mu / rho = 1.8e-5 / 1.2 m^2/s, chapter 16).
+    U, mu, rho = 10.0, 1.8e-5, 1.2
+    nu = mu / rho
+    xs = [0.125, 0.25, 0.5]
+    if numbers['stations_m'] != xs:
+        bad.append(f'stations {numbers["stations_m"]}')
+    for x, scale, delta in zip(xs, numbers['scale_mm'], numbers['delta99_mm']):
+        s = 1000 * math.exp(0.5 * math.log(nu * x / U))
+        if abs(scale - s) > 1e-9 or abs(delta - eta99 * s) > 5e-5:
+            bad.append(f'x = {x}: film scale {scale}, delta99 {delta}; check {s}, {eta99 * s}')
+    if abs(numbers['delta99_mm'][2] - 4.2522) > 5e-4:
+        bad.append(f'delta99 at 0.5 m {numbers["delta99_mm"][2]}, chapter 16 4.2522 mm')
+    # Four times the distance, two times the thickness: invert F' on the scaled solution for four speed fractions.
+    def invert(f):
+        lo, hi = 0.0, 8.0
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if fprime(mid) < f else (lo, mid)
+        return (lo + hi) / 2
+    if numbers['distance_ratio'] != 4:
+        bad.append(f'distance ratio {numbers["distance_ratio"]}')
+    for f, ratio in zip((0.25, 0.5, 0.75, 0.99), numbers['thickness_ratio']):
+        mine = invert(f) * math.sqrt(nu * xs[2] / U) / (invert(f) * math.sqrt(nu * xs[0] / U))
+        if abs(ratio - 2) > 1e-9 or abs(mine - 2) > 1e-9:
+            bad.append(f'thickness ratio at {f} U: film {ratio}, check {mine}, plan 2')
+    # Wall stress: the chapter's form (16.8), tau = rho U^2 a / sqrt(Re_x), against the film's mu U a / sqrt(nu x / U).
+    for x, tau in zip(xs, numbers['wall_stress_pa']):
+        mine = rho * U * U * a / math.sqrt(U * x / nu)
+        if abs(tau - mine) > 1e-7:
+            bad.append(f'wall stress at {x} m: film {tau}, check {mine}')
+    if abs(numbers['wall_stress_pa'][2] - 0.06902) > 5e-6:
+        bad.append(f'wall stress at 0.5 m {numbers["wall_stress_pa"][2]}, chapter 16 0.06902 Pa')
+    if abs(numbers['thin_ratio_at_re_100'] - eta99 / 10) > 1e-5:
+        bad.append(f'thin-layer ratio {numbers["thin_ratio_at_re_100"]}, check {eta99 / 10}')
+    return bad
+
+
+def _ch16_ch16_p(e, lam):
+    """The profile as a polynomial (it extends beyond eta = 1, so finite differences at eta = 1 are allowed)."""
+    return 2 * e - 2 * e ** 3 + e ** 4 + lam / 6 * e * (1 - e) ** 3
+
+
+def _ch16_ch16_d1(f, x, h=1e-4):
+    return (f(x + h) - f(x - h)) / (2 * h)
+
+
+def _ch16_ch16_d2(f, x, h=1e-3):
+    return (f(x + h) - 2 * f(x) + f(x - h)) / (h * h)
+
+
+def _ch16_ch16_check_x32(numbers):
+    bad = []
+    # 1. Wall slope: a finite difference of the profile, not the closed form 2 + lam/6 that the film uses.
+    for lam, slope in zip(numbers['lambda'], numbers['wall_slope']):
+        mine = _ch16_ch16_d1(lambda e: _ch16_ch16_p(e, lam), 0.0, 1e-4)
+        if abs(slope - mine) > 1e-6 or abs(slope - (2 + lam / 6)) > 1e-12:
+            bad.append(f'wall slope at lambda {lam}: film {slope}, finite difference {mine}')
+    # 2. Where the finite-difference slope is zero: bisection on lambda. The plan says -12.
+    lo, hi = -30.0, 0.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if _ch16_ch16_d1(lambda e: _ch16_ch16_p(e, mid), 0.0) < 0 else (lo, mid)
+    root = (lo + hi) / 2
+    if abs(numbers['separation_lambda'] - root) > 1e-6 or abs(root + 12) > 1e-6:
+        bad.append(f'separation lambda: film {numbers["separation_lambda"]}, check {root}, plan -12')
+    # 3. The profile joins the outer flow smoothly, and its curvature at the wall is -lambda.
+    for lam in (0, -6, -12, -24):
+        f = lambda e: _ch16_ch16_p(e, lam)
+        if abs(f(0)) > 1e-12 or abs(f(1) - 1) > 1e-12 or abs(_ch16_ch16_d1(f, 1.0)) > 1e-6 or abs(_ch16_ch16_d2(f, 1.0)) > 1e-4:
+            bad.append(f'profile at lambda {lam}: f(0) {f(0)}, f(1) {f(1)}, f\'(1) {_ch16_ch16_d1(f, 1.0)}, f\'\'(1) {_ch16_ch16_d2(f, 1.0)}')
+        if abs(_ch16_ch16_d2(f, 0.0) + lam) > 1e-4:
+            bad.append(f'curvature at the wall at lambda {lam}: {_ch16_ch16_d2(f, 0.0)}, expected {-lam}')
+    # 4. Chapter 16 (16.15): mu V_x,yy(x, 0) = dp_e/dx = -rho U U'. The chapter's example is U = 10 m/s, U' = -5 1/s (60 Pa/m).
+    U, dU, nu, rho, delta = 10.0, -5.0, 1.5e-5, 1.2, 1.0e-3
+    lam = delta ** 2 * dU / nu
+    u_yy = U / delta ** 2 * _ch16_ch16_d2(lambda e: _ch16_ch16_p(e, lam), 0.0)
+    gradient = -rho * U * dU
+    if abs(rho * nu * u_yy - gradient) > 1e-3 * abs(gradient) or abs(gradient - 60) > 1e-9:
+        bad.append(f'(16.15): mu u_yy = {rho * nu * u_yy}, dp/dx = {gradient} (chapter 60 Pa/m)')
+    # 5. The reversed flow at lambda = -24: golden-section search of the minimum, and the zero by bisection.
+    f = lambda e: _ch16_ch16_p(e, -24)
+    a, b, g = 0.0, 0.2, (math.sqrt(5) - 1) / 2
+    for _ in range(100):
+        c, d = b - g * (b - a), a + g * (b - a)
+        a, b = (a, d) if f(c) < f(d) else (c, b)
+    e_min = (a + b) / 2
+    lo, hi = 0.05, 1.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if f(mid) < 0 else (lo, mid)
+    zero = (lo + hi) / 2
+    dip = numbers['reverse_dip_at_minus_24']
+    if abs(dip['eta'] - e_min) > 1e-5 or abs(dip['u'] - f(e_min)) > 1e-7 or abs(numbers['zero_height_at_minus_24'] - zero) > 1e-7:
+        bad.append(f'reverse flow at -24: film {dip}, zero {numbers["zero_height_at_minus_24"]}; check eta {e_min}, u {f(e_min)}, zero {zero}')
+    # 6. Parcel speeds along two streamlines. Here the stream function is the Simpson quadrature of the profile
+    #    (the film uses the closed-form integral) and eta on the streamline is found by Newton steps (the film bisects).
+    def phi(e, lam, n=400):
+        top = min(e, 1.0)
+        h = top / n
+        inside = h / 3 * sum((1 if i in (0, n) else 4 if i % 2 else 2) * _ch16_ch16_p(i * h, lam) for i in range(n + 1))
+        return inside + max(0.0, e - 1.0)
+    lam_at, outer_at, thick_at = (lambda x: -12 * x), (lambda x: 1 - 0.2 * x), (lambda x: math.sqrt(x))
+    def speed(psi, x):
+        lam = lam_at(x)
+        c = psi / (outer_at(x) * thick_at(x))
+        top = phi(1.0, lam)
+        if c >= top:
+            return outer_at(x)
+        e = 0.5
+        for _ in range(100):                      # Newton steps on phi(e) = c, where phi' = the profile
+            step = (phi(e, lam) - c) / max(_ch16_ch16_p(e, lam), 1e-6)
+            e = min(1.0, max(1e-6, e - step))
+            if abs(step) < 1e-12:
+                break
+        if abs(phi(e, lam) - c) > 1e-9:
+            raise ValueError(f'Newton did not converge at x = {x}')
+        return outer_at(x) * _ch16_ch16_p(e, lam)
+    x_a = 0.15
+    got = numbers['parcel_speed_start_and_separation']
+    for name, eta0 in (('outer', 1.05), ('wall', 0.05)):
+        psi = outer_at(x_a) * thick_at(x_a) * phi(eta0, lam_at(x_a))
+        mine = [speed(psi, x_a), speed(psi, 1.0)]
+        if any(abs(g - m) > 1e-5 for g, m in zip(got[name], mine)):
+            bad.append(f'{name} parcel speeds: film {got[name]}, check {mine}')
+        if abs(mine[0] - (1.0 if eta0 >= 1 else _ch16_ch16_p(eta0, lam_at(x_a))) * outer_at(x_a)) > 1e-5:
+            bad.append(f'{name} parcel speed at the start {mine[0]} differs from U f(eta0)')
+    if numbers['parcel_start_eta'] != [1.05, 0.05]:
+        bad.append(f'parcel start heights {numbers["parcel_start_eta"]}')
+    return bad
+
+
 def check_numbers(fid, numbers):
     """Calculate the planned numbers again, with a different method where that is possible."""
+    if fid in ('L32', 'X32'):
+        return numbers_ch16(fid, numbers)
+    if fid in ('L31',):
+        return numbers_ch15(fid, numbers)
     if fid in ('L26', 'L27', 'X26'):
         return numbers_ch13(fid, numbers)
     if fid in ('L28', 'L29'):
