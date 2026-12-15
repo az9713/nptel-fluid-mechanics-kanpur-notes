@@ -292,3 +292,101 @@
     ],
   });
 })();
+
+/* L30. Added after L31; the film above is unchanged.
+   Ideal flow past a cylinder, equations (15.4) and (15.5). */
+(() => {
+  'use strict';
+  const textOf = (ctx, kit, theme, fs) => (s, x, y, o = {}) => kit.text(ctx, s, x, y, { px: fs, color: theme.ink, ...o });
+  function frame(ctx, w, h, fs, label, lines) {
+    ctx.font = `700 ${fs}px ${ctx.filmFont}`;
+    const top = 8 + fs * 1.7, foot = h - fs * 1.35 * lines - 8;
+    return { top, foot, pad: w < 520 ? 8 : 16 };
+  }
+
+  function field(x, y) {
+    const r = Math.hypot(x, y);
+    if (r < 1.03) return [0, 0];
+    const ct = x / r, st = y / r, ri = 1 / r;
+    const vr = ct * (1 - ri * ri);
+    const vt = -st * (1 + ri * ri);
+    return [vr * ct - vt * st, vr * st + vt * ct];
+  }
+  function trace(y0) {
+    const pts = [];
+    let x = -3.4, y = y0;
+    for (let n = 0; n < 100 && x < 3.6; n++) {
+      pts.push([x, y]);
+      const r = Math.hypot(x, y);
+      if (r < 1.08) { x += 0.08; continue; }
+      const [vx, vy] = field(x, y);
+      const sp = Math.hypot(vx, vy) || 1;
+      x += 0.08 * vx / sp;
+      y += 0.08 * vy / sp;
+    }
+    return pts;
+  }
+  const flows = [0.15, 0.55, 1.15, 1.9].flatMap(y => [trace(y), trace(-y)]);
+  const l30 = { cp_front: 1, cp_shoulder: -3, cp_rear: 1, zero_deg: 30 };
+
+  function drawL30(ctx, t, size, theme, kit) {
+    const { w, h, fs } = size, { smooth, faded, line, arrow } = kit;
+    const text = textOf(ctx, kit, theme, fs);
+    const { top, foot, pad } = frame(ctx, w, h, fs, 'Exact', 2);
+    const bandT = top + 2, bandB = foot - 6;
+    const cx = pad + (w - 2 * pad) * 0.42, cy = (bandT + bandB) / 2;
+    const scale = Math.min((w - 2 * pad) / 8, (bandB - bandT) / 5);
+    const map = (x, y) => [cx + x * scale, cy - y * scale];
+    const wake = smooth(49, 54, t);
+    flows.forEach(pts => {
+      const drawn = pts.filter(p => wake < 0.5 || p[0] < 0.2).map(p => map(p[0], p[1]));
+      if (drawn.length > 1) line(ctx, drawn, theme.ink, 1.5);
+    });
+    ctx.fillStyle = theme.panel;
+    ctx.beginPath();
+    ctx.arc(cx, cy, scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = theme.ink;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    // One parcel along the upper surface, from the front (θ = π) to the rear (θ = 0). One pass.
+    const ang = Math.PI * (1 - smooth(2, 36, t));
+    faded(ctx, smooth(1, 3, t) * (1 - smooth(36, 37.4, t)), () => {
+      ctx.fillStyle = theme.dye;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(ang) * scale, cy - Math.sin(ang) * scale, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    faded(ctx, smooth(38, 41, t) * (1 - smooth(47, 48, t)), () => {
+      arrow(ctx, cx - scale - 26, cy, cx - scale - 4, cy, theme.ink, 3, 8);
+      arrow(ctx, cx + scale + 26, cy, cx + scale + 4, cy, theme.ink, 3, 8);
+    });
+    faded(ctx, wake, () => {
+      line(ctx, [[cx + scale * 0.3, cy - scale * 0.7], [cx + scale * 2.4, cy - scale * 1.3]], theme.eddy, 2);
+      line(ctx, [[cx + scale * 0.3, cy + scale * 0.7], [cx + scale * 2.4, cy + scale * 1.3]], theme.eddy, 2);
+    });
+    const base = foot + fs * 1.15;
+    faded(ctx, smooth(2, 4, t) * (1 - smooth(9.5, 10.5, t)), () => text('Cp = 1', pad, base, { bold: true }));
+    faded(ctx, smooth(14, 16, t) * (1 - smooth(22.5, 23.5, t)), () => text('−3', pad, base, { bold: true }));
+    faded(ctx, smooth(26, 28, t) * (1 - smooth(35, 36, t)), () => text('30°', pad, base, { bold: true }));
+    faded(ctx, smooth(50, 53, t), () => text('Illustration', pad, base, { bold: true }));
+  }
+
+  (window.FluidFilmData ||= []).push({
+    id: 'L30', section: 'pressure', title: 'The cylinder that feels no drag',
+    question: 'How can a stream flow past a cylinder and not push it?',
+    label: 'Exact', seconds: 58, numbers: l30, draw: drawL30,
+    beats: [
+      { from: 0, to: 11, still: 8, caption: 'At the front the stream stops. The pressure there is high, and it pushes the cylinder back.' },
+      { from: 11, to: 24, still: 18, caption: 'Then the fluid speeds up to twice the stream speed. The pressure falls far below the stream value.' },
+      { from: 24, to: 37, still: 32, caption: 'On the rear, it slows again. The pressure returns to the same high value.' },
+      { from: 37, to: 48, still: 44, caption: 'Front and rear pushes cancel exactly. This ideal flow gives no drag.' },
+      { from: 48, to: 58, still: 55, caption: 'Real fluid loses energy near the wall and cannot finish this climb. It separates, and drag appears.' },
+    ],
+    notes: [
+      'Exact for the ideal flow. With the chapter angle measured from the rear stagnation, Cp = 1 − 4 sin²θ. That is 1 at the front and the rear, −3 at the shoulders, and 0 at 30° and 150°. The surface speed is 2U sinθ, so the shoulder speed is 2U. The pressure integral (15.5) is exactly zero.',
+      'The streamlines are the potential flow ψ = U(r − R²/r) sinθ, traced from the velocity. The last picture fades the rear streamlines and draws a wake outline. That outline is a drawing, so it carries the extra label Illustration. The evidence label on the film stays Exact, because the pressures and the zero drag are the ideal solution.',
+    ],
+    sources: ['Chapter 15, equations (15.4) and (15.5), and the ideal-flow discussion in that section.'],
+  });
+})();
