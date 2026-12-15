@@ -11,6 +11,7 @@ import json
 import math
 import re
 import subprocess
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
@@ -52,6 +53,46 @@ DUPLICATE = '''(() => {
   const list = []; list.push = film => Array.prototype.push.call(list, film, {...film, id: film.id + '-copy', section: '%s'});
   window.FluidFilmData = list;
 })()'''
+
+
+# Flash frequency on exact seek-rendered frames (the method of Tess's flash_r1.py, QA round 1). WCAG 2.x relative
+# luminance. A transition is a change of 0.10 or more with the darker state below 0.80. A pixel flashes at time t when
+# its last 4 reversals (opposing transitions) are within 1 s, that is more than 3 flashes in 1 s. The result is the
+# largest fraction of flashing pixels in any window of 341 x 256 canvas pixels (the whole canvas when it is smaller),
+# over all frames, and the largest fraction over the whole picture. Limit 0.25.
+FLASH_LIMIT = 0.25
+FLASH = '''([id, fps]) => {
+  const c = document.querySelector(`#film-${id} .film-live canvas`), g = c.getContext('2d', {willReadFrequently: true});
+  const W = c.width, H = c.height, N = W * H, ww = Math.min(W, 341), wh = Math.min(H, 256);
+  const lut = new Float32Array(256); for (let v = 0; v < 256; v++) { const x = v / 255; lut[v] = x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }
+  const sign = new Int8Array(N), rev = new Float32Array(N * 4).fill(-9), head = new Uint8Array(N), I = new Int32Array((W + 1) * (H + 1));
+  let prev = null, L = new Float32Array(N), worst = 0, at = 0, whole = 0, wholeAt = 0;
+  const seconds = FluidFilms.list().find(f => f.id === id).seconds, steps = Math.round(seconds * fps);
+  for (let n = 0; n <= steps; n++) {
+    const t = n / fps; FluidFilms.seek(id, t); if (window.__texts) window.__texts.length = 0;   // RECORD keeps every text
+    const d = g.getImageData(0, 0, W, H).data;
+    for (let k = 0, j = 0; j < N; k += 4, j++) L[j] = 0.2126 * lut[d[k]] + 0.7152 * lut[d[k + 1]] + 0.0722 * lut[d[k + 2]];
+    if (prev) for (let j = 0; j < N; j++) {
+      const dl = L[j] - prev[j];
+      if ((dl >= 0.1 || dl <= -0.1) && Math.min(L[j], prev[j]) < 0.8) {
+        const s = dl > 0 ? 1 : -1;
+        if (sign[j] && sign[j] !== s) { rev[j * 4 + head[j]] = t; head[j] = (head[j] + 1) & 3; }
+        sign[j] = s;
+      }
+    }
+    const limit = t - 1.0; let count = 0;
+    for (let y = 0; y < H; y++) { let row = 0; for (let x = 0; x < W; x++) { const j = y * W + x, on = rev[j * 4 + head[j]] > limit ? 1 : 0; row += on; count += on; I[(y + 1) * (W + 1) + x + 1] = I[y * (W + 1) + x + 1] + row; } }
+    if (count / N > whole) { whole = count / N; wholeAt = t; }
+    if (count > worst * ww * wh) {
+      for (let y = 0; y + wh <= H; y += 2) for (let x = 0; x + ww <= W; x += 2) {
+        const s = (I[(y + wh) * (W + 1) + x + ww] - I[y * (W + 1) + x + ww] - I[(y + wh) * (W + 1) + x] + I[y * (W + 1) + x]) / (ww * wh);
+        if (s > worst) { worst = s; at = t; }
+      }
+    }
+    const swap = prev || new Float32Array(N); prev = L; L = swap;
+  }
+  return {worst, at, whole, wholeAt, frames: steps + 1, canvas: [W, H], window: [ww, wh]};
+}'''
 
 
 def parse_plan():
@@ -477,7 +518,11 @@ def main():
                         help='pilot: L05 and L22. 2: the pilot and the 16 films of phase 2. all: the 38 films of the map')
     parser.add_argument('--only', help='comma-separated film IDs: check only these films of the phase (a partial run)')
     parser.add_argument('--font', help='use this font on the pictures, to test the layout on other systems')
+    parser.add_argument('--skip-flash', action='store_true', help='do not run the flash test (it seek-renders every frame of every film)')
+    parser.add_argument('--flash-fps', default='25', help='comma-separated frame rates for the flash test (default 25; the evidence run uses 25,60)')
+    parser.add_argument('--flash-log', help='folder: write flash_<ID>_<width>_<theme>_<fps>.txt and flash_summary.txt there')
     args = parser.parse_args()
+    flash_rows = []
     plans = parse_plan()
     failures = []
     if len(plans) != 38 or any(not p['beats'] for p in plans.values()):
@@ -522,7 +567,8 @@ def main():
             for script in (RECORD, *scripts):
                 context.add_init_script(script)
             page = context.new_page()
-            page.on('console', lambda m: failures.append(f'{where}: console {m.type}: {m.text}') if m.type in ('error', 'warning') else None)
+            # The flash test reads the canvas back on every frame; Chromium then warns about willReadFrequently. The films never read pixels.
+            page.on('console', lambda m: failures.append(f'{where}: console {m.type}: {m.text}') if m.type in ('error', 'warning') and 'willReadFrequently' not in m.text else None)
             page.on('pageerror', lambda e: failures.append(f'{where}: script error: {e}'))
             page.goto(path.as_uri(), wait_until='load')
             page.evaluate('async () => { await MathJax.startup.promise; await document.fonts.ready; }')
@@ -560,6 +606,19 @@ def main():
                     if not args.font:
                         check_print(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}, reduced motion: {message}'))
                 page.context.close()
+                for theme in () if args.skip_flash or args.font else ('light', 'dark'):
+                    page = open_page(path, width, f'{where}, flash, {theme}', "localStorage.setItem('book-light', '%s')" % str(theme == 'light').lower())
+                    for fid in present:
+                        for fps in map(int, args.flash_fps.split(',')):
+                            r = page.evaluate(FLASH, [fid, fps])
+                            row = f'{fid} {width} {theme} {fps} fps: worst 341x256 window {100 * r["worst"]:.2f}% at {r["at"]:.2f} s, whole picture {100 * r["whole"]:.2f}% at {r["wholeAt"]:.2f} s'
+                            print(row, flush=True)
+                            flash_rows.append((fid, width, theme, fps, r))
+                            if args.flash_log:
+                                (Path(args.flash_log) / f'flash_{fid}_{width}_{theme}_{fps}.txt').write_text(row + '\n' + json.dumps(r) + '\n', encoding='utf-8')
+                            if r['worst'] > FLASH_LIMIT:
+                                failures.append(f'{where}, {theme}, {fid}: flashing pixels {100 * r["worst"]:.1f}% of a 341x256 window at {r["at"]:.2f} s at {fps} fps (limit 25%)')
+                    page.context.close()
                 for fid, plan in present.items():
                     other = next(i for i in re.findall(r'<h2 id="([^"]+)"', read(path)) if i != plan['section'])
                     page = open_page(path, width, where + ', two films', DUPLICATE % other)
@@ -575,6 +634,10 @@ def main():
             print(f'{path.name[:10]}: checked, films {sorted(films) or "none"}')
         browser.close()
 
+    if args.flash_log and flash_rows:
+        lines = ['film width theme fps | worst window % | at s | whole picture % | at s']
+        lines += [f'{f} {w} {th} {fps} | {100 * r["worst"]:.2f} | {r["at"]:.2f} | {100 * r["whole"]:.2f} | {r["wholeAt"]:.2f}' for f, w, th, fps, r in sorted(flash_rows, key=lambda x: x[:4])]
+        (Path(args.flash_log) / 'flash_summary.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     failures = list(dict.fromkeys(failures))
     for line in failures:
         print('FAIL', line.encode('ascii', 'backslashreplace').decode())
