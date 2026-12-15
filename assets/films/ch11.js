@@ -442,8 +442,8 @@
       text('Re 1000', w * 0.58, base, { bold: true });
     });
     faded(ctx, smooth(41.2, 42.2, t), () => {
-      text('limit 0.055935', pad, base, { bold: true });
-      text('56 dia', w * 0.62, base, { bold: true });
+      text('limit 0.055935 (no unit)', pad, base, { bold: true });
+      text('56 dia', pad, base + fs * 1.35, { bold: true });
     });
   }
 
@@ -458,7 +458,7 @@
       { from: 36, to: 44, still: 42, caption: 'At a Reynolds number of 1000, this takes about 56 diameters.' },
     ],
     notes: [
-      'Computed from the chapter formulas, with one figure kept from the storyboard. Equation (11.2) gives a laminar entrance of about 0.0575 Re diameters, which is 57.5 diameters at Re = 1000. Equation (11.3) is [0.6044^1.5975 + (0.055935 Re)^1.5975]^(1/1.5975). At Re = 1000 it is 55.96 diameters, so the caption says about 56. Its large-Re coefficient is exactly 0.055935.',
+      'Computed from the chapter formulas, with one figure kept from the storyboard. Equation (11.2) gives a laminar entrance of about 0.0575 Re diameters, which is 57.5 diameters at Re = 1000. Equation (11.3) is [0.6044^1.5975 + (0.055935 Re)^1.5975]^(1/1.5975). At Re = 1000 it is 55.96 diameters, so the caption says about 56. Its large-Re coefficient is exactly 0.055935, and that coefficient has no unit.',
       'The storyboard also quotes a test calculation, length/(D·Re) = 0.05601. That value is shown because the plan asks for it. It was not reproduced by solving the entrance equation in this film. The drawing ignores axial diffusion, so it is not valid at low Reynolds number, as the chapter warns: (11.3) tends to 0.6044 diameters as Re tends to 0.',
       'The centre of a developed laminar pipe profile is twice the mean speed. The profiles are that parabola blended with a flat inlet. They are not a marched solution of the boundary-layer equation.',
     ],
