@@ -385,3 +385,192 @@
     ],
   });
 })();
+
+/* X22 and L23. Added after L22; the film above is unchanged. */
+(() => {
+  'use strict';
+  const textOf = (ctx, kit, theme, fs) => (s, x, y, o = {}) => kit.text(ctx, s, x, y, { px: fs, color: theme.ink, ...o });
+  function frame(ctx, w, h, fs, label, lines) {
+    ctx.font = `700 ${fs}px ${ctx.filmFont}`;
+    const top = 8 + fs * 1.7, foot = h - fs * 1.35 * lines - 8;
+    return { top, foot, pad: w < 520 ? 8 : 16 };
+  }
+
+  /* Chapter formula (11.3). The 0.05601 figure is the plan's test value, not this formula. */
+  const RE = 1000, ASYMP = 0.055935, TEST = 0.05601;
+  const entrance = re => (0.6044 ** 1.5975 + (ASYMP * re) ** 1.5975) ** (1 / 1.5975);
+  const x22 = { test_coefficient: TEST, asymptotic_coefficient: ASYMP, diameters_at_1000: entrance(RE), centre_over_mean: 2, reynolds: RE };
+
+  function drawX22(ctx, t, size, theme, kit) {
+    const { w, h, fs } = size, { smooth, faded, line, clamp } = kit;
+    const text = textOf(ctx, kit, theme, fs);
+    const { top, foot, pad } = frame(ctx, w, h, fs, 'Computed', 2);
+    const span = w - 2 * pad;
+    const yTop = top + 16, yBot = foot - 28, mid = (yTop + yBot) / 2, rad = (yBot - yTop) / 2;
+    ctx.fillStyle = theme.water;
+    ctx.fillRect(pad, yTop, span, yBot - yTop);
+    line(ctx, [[pad, yTop], [pad + span, yTop]], theme.ink, 2);
+    line(ctx, [[pad, yBot], [pad + span, yBot]], theme.ink, 2);
+    const grown = smooth(8, 32, t);
+    const stations = [0.06, 0.28, 0.5, 0.74, 0.92];
+    stations.forEach(u => {
+      const g = clamp((u - 0.04) / 0.7) * grown;
+      const pts = [];
+      for (let i = 0; i <= 16; i++) {
+        const s = Math.abs(i / 8 - 1);
+        const flat = s > 0.97 ? 0 : 1;
+        const speed = flat * (1 - g) + 2 * (1 - s * s) * g;
+        pts.push([pad + span * u + speed * span * 0.04, mid + (i / 8 - 1) * rad * 0.92]);
+      }
+      line(ctx, pts, theme.ink, 2);
+    });
+    // The wall speed is zero. A short mark at the inlet wall says so, away from the profiles.
+    faded(ctx, smooth(2, 5, t), () => {
+      line(ctx, [[pad + 2, yTop], [pad + 2, yTop + 10]], theme.eddy, 3);
+      line(ctx, [[pad + 2, yBot], [pad + 2, yBot - 10]], theme.eddy, 3);
+    });
+    faded(ctx, smooth(36, 39, t), () => {
+      const x0 = pad + span * 0.06, x1 = pad + span * 0.92;
+      line(ctx, [[x0, foot - 12], [x1, foot - 12]], theme.accent, 2);
+      line(ctx, [[x0, foot - 16], [x0, foot - 8]], theme.accent, 2);
+      line(ctx, [[x1, foot - 16], [x1, foot - 8]], theme.accent, 2);
+    });
+    const base = foot + fs * 1.15;
+    faded(ctx, smooth(25, 28, t) * (1 - smooth(34.5, 35.6, t)), () => text('2 × mean', pad, base, { bold: true }));
+    faded(ctx, smooth(36.5, 38, t) * (1 - smooth(40.2, 41, t)), () => {
+      text('0.05601', pad, base, { bold: true });
+      text('1000', w / 2, base, { bold: true });
+    });
+    faded(ctx, smooth(41.2, 42.2, t), () => {
+      text('0.055935', pad, base, { bold: true });
+      text('56', w / 2, base, { bold: true });
+    });
+  }
+
+  (window.FluidFilmData ||= []).push({
+    id: 'X22', section: 'entrance', title: 'How a pipe flow takes its shape',
+    question: 'How far must fluid travel before the parabola appears?',
+    label: 'Computed', seconds: 44, numbers: x22, draw: drawX22,
+    beats: [
+      { from: 0, to: 10, still: 8, caption: 'At the inlet, all fluid has the same speed. Then the wall stops the fluid that touches it.' },
+      { from: 10, to: 24, still: 20, caption: 'Slow layers grow inward. The flow rate cannot change, so the centre must speed up.' },
+      { from: 24, to: 36, still: 32, caption: 'When viscous effects reach the centre, the profile approaches a parabola. Then it stays the same.' },
+      { from: 36, to: 44, still: 42, caption: 'At a Reynolds number of 1000, this takes about 56 diameters.' },
+    ],
+    notes: [
+      'Computed from the chapter formulas, with one figure kept from the storyboard. Equation (11.2) gives a laminar entrance of about 0.0575 Re diameters, which is 57.5 diameters at Re = 1000. Equation (11.3) is [0.6044^1.5975 + (0.055935 Re)^1.5975]^(1/1.5975). At Re = 1000 it is 55.96 diameters, so the caption says about 56. Its large-Re coefficient is exactly 0.055935.',
+      'The storyboard also quotes a test calculation, length/(D·Re) = 0.05601. That value is shown because the plan asks for it. It was not reproduced by solving the entrance equation in this film. The drawing ignores axial diffusion, so it is not valid at low Reynolds number, as the chapter warns: (11.3) tends to 0.6044 diameters as Re tends to 0.',
+      'The centre of a developed laminar pipe profile is twice the mean speed. The profiles are that parabola blended with a flat inlet. They are not a marched solution of the boundary-layer equation.',
+    ],
+    sources: ['Chapter 11, equations (11.2) and (11.3). The chapter cites Ray, Durst and Ray, arxiv.org/abs/1707.04947, equation (19).'],
+  });
+
+  /* Two-reservoir Colebrook solution of the chapter's running case. */
+  const RHO = 996.556, MU = 8.537e-4, G = 9.81, D = 0.05, LEN = 200, EPS = 0.00015, KSUM = 17.85, HEAD = 35;
+  function friction(re) {
+    let lo = 0.008, hi = 0.1;
+    for (let n = 0; n < 60; n++) {
+      const f = (lo + hi) / 2;
+      const left = 1 / Math.sqrt(f);
+      const right = -2 * Math.log10(EPS / D / 3.7 + 2.51 / (re * Math.sqrt(f)));
+      if (left > right) lo = f; else hi = f;
+    }
+    return (lo + hi) / 2;
+  }
+  function solveSpeed() {
+    let lo = 0.3, hi = 6;
+    for (let n = 0; n < 70; n++) {
+      const v = (lo + hi) / 2;
+      const re = RHO * v * D / MU;
+      const f = friction(re);
+      const loss = (f * LEN / D + KSUM) * v * v / (2 * G);
+      if (loss > HEAD) hi = v; else lo = v;
+    }
+    return (lo + hi) / 2;
+  }
+  const V = solveSpeed();
+  const REY = RHO * V * D / MU;
+  const F = friction(REY);
+  const pipeM = F * (LEN / D) * V * V / (2 * G);
+  const fitM = KSUM * V * V / (2 * G);
+  const l23 = {
+    speed: V, flow_Lps: V * Math.PI * D * D / 4 * 1000, reynolds: REY, friction: F,
+    pipe_m: pipeM, fittings_m: fitM, head_m: HEAD, density: RHO, viscosity: MU,
+  };
+
+  function drawL23(ctx, t, size, theme, kit) {
+    const { w, h, narrow, fs } = size, { smooth, faded, line } = kit;
+    const text = textOf(ctx, kit, theme, fs);
+    const { top, foot, pad } = frame(ctx, w, h, fs, 'Correlation', 2);
+    const tank = narrow ? 34 : 52;
+    const yHigh = top + 6, yLow = top + (foot - top) * 0.42, yPipe = yLow + fs * 2.2;
+    const xL = pad, xR = w - pad - tank;
+    ctx.fillStyle = theme.water;
+    ctx.fillRect(xL, yHigh, tank, yPipe - yHigh);
+    ctx.fillRect(xR, yLow, tank, yPipe - yLow);
+    ctx.strokeStyle = theme.ink;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(xL, top, tank, foot - top - 4);
+    ctx.strokeRect(xR, top, tank, foot - top - 4);
+    const pipeL = xL + tank, pipeR = xR;
+    line(ctx, [[pipeL, yPipe - 5], [pipeR, yPipe - 5]], theme.ink, 2);
+    line(ctx, [[pipeL, yPipe + 5], [pipeR, yPipe + 5]], theme.ink, 2);
+    const close = smooth(40, 49, t);
+    const gate = 8 * (1 - 0.65 * close);
+    ctx.fillStyle = theme.eddy;
+    ctx.fillRect(pipeL + (pipeR - pipeL) * 0.72, yPipe - gate / 2, 4, gate);
+    // Energy line. The valve step grows and the pipe slope shrinks. The ends stay on the two levels.
+    const valve = 0.1 + 0.4 * close;
+    const fittings = 0.14;
+    const pipe = 1 - valve - fittings;
+    const x0 = xL + tank / 2, x1 = xR + tank / 2;
+    const drop = yLow - yHigh;
+    const pts = [[x0, yHigh]];
+    const marks = [0.18, 0.4, 0.72, 1];
+    const steps = [fittings * 0.5, fittings * 0.5, valve, 0];
+    let used = 0, prev = 0;
+    marks.forEach((m, i) => {
+      const x = x0 + (x1 - x0) * m;
+      const run = (m - prev) * pipe;
+      used += run;
+      pts.push([x, yHigh + drop * used]);
+      used += steps[i];
+      pts.push([x, yHigh + drop * Math.min(1, used)]);
+      prev = m;
+    });
+    faded(ctx, smooth(12, 16, t), () => line(ctx, pts, theme.accent, 2));
+    const base = foot + fs * 1.15;
+    faded(ctx, smooth(1, 3, t) * (1 - smooth(9.5, 10.6, t)), () => text('35 m', pad, base, { bold: true }));
+    faded(ctx, smooth(27, 28.5, t) * (1 - smooth(31.2, 32, t)), () => {
+      text('30.0582 m', pad, base, { bold: true });
+      text('4.9418 m', pad, base + fs * 1.35, { bold: true });
+    });
+    faded(ctx, smooth(32.2, 33.2, t) * (1 - smooth(35.2, 36, t)), () => {
+      text('2.330632 m/s', pad, base, { bold: true });
+      text('4.576185 L/s', pad, base + fs * 1.35);
+    });
+    faded(ctx, smooth(36.1, 36.8, t) * (1 - smooth(37.6, 38, t)), () => {
+      text('136032', pad, base, { bold: true });
+      text('0.0271428', pad, base + fs * 1.35, { bold: true });
+    });
+    faded(ctx, smooth(40, 42, t), () => text('35 m', pad, base, { bold: true }));
+  }
+
+  (window.FluidFilmData ||= []).push({
+    id: 'L23', section: 'reservoirs', title: 'Follow the energy from tank to tank',
+    question: 'Two tanks differ in level by 35 metres. Where does that energy go?',
+    label: 'Correlation', seconds: 52, numbers: l23, draw: drawL23,
+    beats: [
+      { from: 0, to: 11, still: 8, caption: 'Water goes from one tank to another, 35 metres lower. In both tanks it is almost at rest.' },
+      { from: 11, to: 26, still: 20, caption: 'Draw the energy that is left at each point. Friction lowers the line along the whole pipe.' },
+      { from: 26, to: 38, still: 34, caption: 'Each fitting takes a step down. Here the long pipe takes much more than the fittings.' },
+      { from: 38, to: 52, still: 48, caption: 'Close the valve a little. The total fall stays 35 metres, so the flow must become smaller.' },
+    ],
+    notes: [
+      'Correlation. The friction factor is the Colebrook equation (11.9), solved together with the energy balance (11.12). Water at 300 K: ρ = 996.556 kg/m³, μ = 8.537×10⁻⁴ Pa·s, g = 9.81 m/s². Pipe: D = 0.05 m, L = 200 m, ε = 0.00015 m. The fitting coefficients sum to 17.85. The head is 35 m.',
+      'The solved values are V = 2.330632 m/s, Q = 4.576185 L/s, Re = 136032, f = 0.0271428. The pipe loss is 30.0582 m and the fittings 4.9418 m. A Moody-chart value f = 0.027 is the lecture approximation and is not the number drawn here.',
+      'The last picture moves loss from the pipe onto the valve while the total stays 35 m. It does not solve a second flow rate. The label is Correlation because the friction formula is a fit.',
+    ],
+    sources: ['Chapter 11, the two-reservoir example, equations (11.9) and (11.12).'],
+  });
+})();
