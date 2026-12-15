@@ -80,19 +80,22 @@
       if (i === 2) faded(ctx, smooth(40, 43, t), () => line(ctx, [[x - c, low], [x + c, low]], theme.accent, 2, [3, 3]));
     });
     faded(ctx, smooth(26, 30, t), () => {
-      line(ctx, [[pad, high - 8], [pad + span, high - 8]], theme.ink, 1.5);
-      // Velocity head rises in the throat and stays below the pipe, in the gaps between the tubes.
-      const baseY = Math.min(yFloor - 10, pipeBot + 36);
-      const peakY = pipeBot + 8;
-      const gaps = [[0, 0.14], [0.14, 0.50], [0.50, 0.86], [0.86, 1]];
-      gaps.forEach(([a, b]) => {
+      // Total head is the flat orange line. It is broken around the tubes so it never crosses them.
+      const totalY = y0 + (yFloor - y0) * 0.18;
+      [[0.02, 0.10], [0.20, 0.44], [0.56, 0.80], [0.92, 0.98]].forEach(([a, b]) => {
+        line(ctx, [[X(a), totalY], [X(b), totalY]], theme.dye, 2.5);
+      });
+      // Velocity head rises in the throat, in the gaps, and stays clear of the tubes and the total line.
+      const baseY = Math.min(yFloor - 14, totalY + 28);
+      const peakY = totalY + 10;
+      [[0.20, 0.44], [0.56, 0.80]].forEach(([a, b]) => {
         const pts = [];
         for (let i = 0; i <= 8; i++) {
           const u = a + (b - a) * (i / 8);
-          const bump = Math.exp(-((u - 0.5) ** 2) / 0.012) * (baseY - peakY) * drop;
+          const bump = Math.exp(-((u - 0.5) ** 2) / 0.018) * (baseY - peakY) * drop;
           pts.push([X(u), baseY - bump]);
         }
-        line(ctx, pts, theme.dye, 2);
+        line(ctx, pts, theme.accent, 1.5);
       });
     });
 
@@ -102,8 +105,11 @@
       text('0.050 m', w / 2, base, { bold: true });
     });
     faded(ctx, smooth(26, 28, t) * (1 - smooth(36.5, 37.6, t)), () => {
-      text('15000 Pa', pad, base, { bold: true });
-      text('1.52905 m', pad, base + fs * 1.35, { bold: true });
+      ctx.fillStyle = theme.dye;
+      ctx.fillRect(pad, base - fs * 0.75, 16, 3);
+      text('total head', pad + 22, base, { bold: true });
+      text('15000 Pa', pad, base + fs * 1.35, { bold: true });
+      text('1.52905 m', w * 0.48, base + fs * 1.35, { bold: true });
     });
     faded(ctx, smooth(39, 41, t), () => {
       text('1.414 m/s', pad, base, { bold: true });
@@ -125,7 +131,7 @@
     notes: [
       'Exact. Equation (9.9) with the ideal discharge coefficient of 1. Diameters 0.100 and 0.050 m, so the area ratio is 4 and the speed ratio is 4. The pressure difference is 15000 Pa and the density is 1000 kg/m³.',
       'Continuity and Bernoulli give V₁² = 2 Δp / (ρ (16 − 1)) = 2, so V₁ = √2 = 1.414 m/s and V₂ = 4√2 = 5.657 m/s. The head Δp/(ρg) with g = 9.81 m/s² is 1.52905 m. The chapter also quotes a discharge coefficient of 0.98; this film keeps the ideal exchange named in the storyboard.',
-      'The pipe drawing uses the diameter ratio. The manometer is a level diagram, and the dashed line on the outlet tube is marked not to scale.',
+      'The pipe drawing uses the diameter ratio. The manometer is a level diagram. The orange line is the total head and stays flat. The dashed line on the outlet tube is marked not to scale.',
     ],
     sources: ['Chapter 9, equation (9.9), and the worked Venturi in that section.'],
   });
