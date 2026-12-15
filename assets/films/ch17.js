@@ -57,15 +57,15 @@
       arrow(ctx, x, y + dir * 8, x, y1, theme.accent, 2, 6);
     });
     const base = foot + fs * 1.15;
-    faded(ctx, smooth(2, 4, t) * (1 - smooth(8.5, 9.5, t)), () => text('0.260 N', pad, base, { bold: true }));
+    faded(ctx, smooth(2, 4, t) * (1 - smooth(8.5, 9.5, t)), () => text('force 0.260 N', pad, base, { bold: true }));
     faded(ctx, smooth(12, 14, t) * (1 - smooth(21, 22, t)), () => {
-      text('0.600 s', pad, base, { bold: true });
-      text('0.30 m', pad, base + fs * 1.35, { bold: true });
+      text('flight 0.600 s', pad, base, { bold: true });
+      text('swing 0.30 m', pad, base + fs * 1.35, { bold: true });
     });
-    faded(ctx, smooth(28, 30, t) * (1 - smooth(35.5, 36.5, t)), () => text('0.12159 m', pad, base, { bold: true }));
+    faded(ctx, smooth(28, 30, t) * (1 - smooth(35.5, 36.5, t)), () => text('cosine 0.12159 m', pad, base, { bold: true }));
     faded(ctx, smooth(39, 42, t), () => {
-      text('30 cm', pad, base, { bold: true });
-      text('12 cm', w / 2, base, { bold: true });
+      text('steady 30 cm', pad, base, { bold: true });
+      text('cosine 12 cm', w * 0.52, base, { bold: true });
     });
   }
 
