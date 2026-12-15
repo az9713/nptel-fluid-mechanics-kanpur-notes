@@ -23,37 +23,64 @@
   const MAG = 2 * MDOT * U * Math.sin(TH / 2);
   const l09 = { force_60: [FX, FY, MAG], force_180: 2 * MDOT * U };
 
+  // 60° until 38 s, then ease through a straight jet to a full reverse. Never a jump.
+  function turnOf(t, smooth, lerp) {
+    if (t < 38) return TH;
+    if (t < 41.2) return lerp(TH, 0, smooth(38, 41.2, t));
+    return lerp(0, Math.PI, smooth(41.2, 46.4, t));
+  }
+
   function drawL09(ctx, t, size, theme, kit) {
-    const { w, h, narrow, fs } = size, { smooth, lerp, line, arrow } = kit;
+    const { w, h, narrow, fs } = size, { smooth, lerp, arrow } = kit;
     const g = stage(w, h, narrow, fs);
-    const turn = t < 38 ? TH : lerp(0, Math.PI, smooth(38.4, 49.2, t));
-    const cx = (g.x0 + g.x1) * 0.48, cy = (g.y0 + g.y1) * 0.5;
-    const reach = Math.min(g.x1 - g.x0, g.y1 - g.y0) * 0.28;
-    const xIn = g.x0 + 10, yIn = cy;
-    const xOut = cx + reach * Math.cos(turn), yOut = cy - reach * Math.sin(turn);
-    ctx.strokeStyle = theme.ink; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(cx - reach * 0.2, cy - reach * 0.85); ctx.quadraticCurveTo(cx + reach * 0.15, cy, xOut, yOut); ctx.stroke();
-    arrow(ctx, xIn, yIn, cx - 4, yIn, theme.accent, 2, 8);
-    arrow(ctx, cx, cy, xOut, yOut, theme.accent, 2, 8);
-    const showTri = smooth(10.4, 12, t);
-    if (showTri > 0.02 && t < 38) {
-      ctx.save(); ctx.globalAlpha *= showTri;
-      const ox = g.x0 + 16, oy = g.y1 - fs * 1.6, sc = reach * 0.55 / U;
-      arrow(ctx, ox, oy, ox + U * sc, oy, theme.ink, 1.5, 6);
-      arrow(ctx, ox, oy, ox + U * Math.cos(TH) * sc, oy - U * Math.sin(TH) * sc, theme.ink, 1.5, 6);
-      line(ctx, [[ox + U * sc, oy], [ox + U * Math.cos(TH) * sc, oy - U * Math.sin(TH) * sc]], theme.dye, 2);
-      ctx.restore();
+    const turn = turnOf(t, smooth, lerp);
+    const span = Math.min(g.x1 - g.x0, g.y1 - g.y0);
+    const vaneR = span * 0.2;
+    const cx = g.x0 + (g.x1 - g.x0) * 0.46;
+    const cy = g.y1 - fs * 0.8;
+    const lead = vaneR * 0.34;
+    ctx.beginPath();
+    ctx.moveTo(cx - lead, cy);
+    ctx.lineTo(cx, cy);
+    const steps = 32;
+    for (let i = 1; i <= steps; i++) {
+      const phi = turn * i / steps;
+      ctx.lineTo(cx + vaneR * Math.sin(phi), cy - vaneR * (1 - Math.cos(phi)));
     }
-    if (t >= 24) {
-      const grow = t < 38 ? smooth(24, 28, t) : Math.sin(turn / 2);
-      const fl = reach * 0.9 * grow;
-      arrow(ctx, cx, cy + fs, cx - fl * 0.5, cy + fs + fl * 0.86, theme.dye, 2, 8);
+    ctx.strokeStyle = theme.ink; ctx.lineWidth = 2.5; ctx.stroke();
+    const ox = cx + vaneR * Math.sin(turn);
+    const oy = cy - vaneR * (1 - Math.cos(turn));
+    const tx = Math.cos(turn), ty = -Math.sin(turn);
+    const vlen = vaneR * 0.62;
+    arrow(ctx, g.x0 + 6, cy, cx - lead, cy, theme.accent, 2, 8);
+    arrow(ctx, ox, oy, ox + tx * vlen, oy + ty * vlen, theme.accent, 2, 8);
+    if (t >= 10 && t < 24) {
+      const bx = g.x0 + fs, by = g.y0 + fs * 2.2, sc = vaneR * 0.7 / U;
+      arrow(ctx, bx, by, bx + U * sc, by, theme.ink, 1.5, 6);
+      arrow(ctx, bx, by, bx + U * Math.cos(TH) * sc, by - U * Math.sin(TH) * sc, theme.ink, 1.5, 6);
+      const dx = U * (Math.cos(TH) - 1) * sc, dy = -U * Math.sin(TH) * sc;
+      arrow(ctx, bx + U * sc, by, bx + U * sc + dx, by + dy, theme.dye, 2, 7);
     }
-    const ang = Math.round(turn * 180 / Math.PI);
+    // Force on the water is ṁ(V2 − V1): up-left at 60°, straight left at 180°. Length tracks |sin(θ/2)|.
+    const full = 2 * MDOT * U;
+    const mag = full * Math.sin(turn / 2);
+    const fl = (t < 24 ? 0 : smooth(24, 26.5, t)) * vaneR * 1.15 * (mag / full);
+    const fx = Math.cos(turn) - 1, fy = Math.sin(turn), nrm = Math.hypot(fx, fy) || 1;
+    const ux = fx / nrm, uy = -fy / nrm;
+    if (fl > 3) {
+      const wx = ox + ty * fs * 1.3, wy = oy - tx * fs * 1.3;
+      arrow(ctx, wx, wy, wx + ux * fl, wy + uy * fl, theme.dye, 2.5, 8);
+      const mx = cx + vaneR * Math.sin(turn / 2), my = cy - vaneR * (1 - Math.cos(turn / 2));
+      arrow(ctx, mx, my, mx - ux * fl, my - uy * fl, theme.ink, 2.5, 8);
+      const side = fs * 1.7;
+      kit.text(ctx, 'on the water', wx + ux * fl * 0.5 - uy * side, wy + uy * fl * 0.5 + ux * side, { px: fs, plate: true, align: 'center', color: theme.ink });
+      kit.text(ctx, 'on the vane', mx - ux * fl * 0.45 + uy * side, my - uy * fl * 0.45 - ux * side, { px: fs, plate: true, align: 'center', color: theme.ink });
+    }
+    const deg = Math.round(turn * 180 / Math.PI);
     const rows = t < 10 ? ['1 cm jet', 'speed 10 m/s', 'turn 60°']
       : t < 24 ? ['−3.927 N', '+6.802 N', 'speed 10 m/s']
         : t < 38 ? ['7.854 N at 60°', 'force on the water']
-          : t < 46 ? [`turn ${ang}°`, 'the force grows']
+          : t < 46.6 ? [`turn ${deg}°`, 'the force grows']
             : ['15.708 N at 180°'];
     column(ctx, kit, theme, fs, g.tx, g.ty, rows);
   }
@@ -108,7 +135,7 @@
     ],
     notes: [
       'The jet is the chapter\'s: water, diameter 1 cm, speed 10 m/s in and out, turned through 60°. The mass flow is ρ A V. The force on the water is the momentum change (−3.927, +6.802) N. Its magnitude is 7.854 N.',
-      'The magnitude is also 2 ṁ U |sin(θ/2)|. At 180° that is 15.708 N, and at 0° it is zero. The last part sweeps the angle once, from 0° to 180°.',
+      'The magnitude is also 2 ṁ U |sin(θ/2)|. The force arrow uses that length: 7.854 N at 60° and 15.708 N at 180°, and it is zero only for a straight jet. Its direction is the vector (−3.927, +6.802) N at 60°, up and to the left, and straight left at 180°. An equal arrow in the opposite direction is drawn on the vane. From 38 s the turn eases from 60° through 0° to 180°, with no jump.',
     ],
   });
 
