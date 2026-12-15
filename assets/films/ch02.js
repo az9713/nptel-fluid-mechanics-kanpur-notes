@@ -270,13 +270,32 @@
     const scene = narrow
       ? { x0: pad, y0: fs * 2.2, x1: w - pad, y1: h * 0.58, tx: pad, ty: h * 0.66 }
       : { x0: pad, y0: fs * 2.6, x1: w * 0.58, y1: h - fs * 1.4, tx: w * 0.62, ty: fs * 3.6 };
-    const shrink = smooth(11, 23, t);
-    const scale = lerp(1, 0.22, shrink);
+    // Each pressure value is drawn on the wedge it belongs to. The small wedge stays large enough to read.
+    let scale = 1, height = 'height 1 m', diff = '', note = 'weight shrinks faster';
+    if (t < 11) {
+      scale = 1; height = 'height 1 m'; note = 'three faces hold it';
+    } else if (t < 24) {
+      scale = lerp(1, 0.62, smooth(11, 22, t));
+      height = t < 16 ? 'height 1 m' : 'height 1 mm';
+      note = 'weight shrinks faster';
+    } else if (t < 28) {
+      scale = lerp(0.62, 1, smooth(24, 25.6, t));
+      height = 'height 1 m'; diff = '4905 Pa'; note = 'this wedge, 1 m';
+    } else if (t < 32) {
+      scale = lerp(1, 0.62, smooth(28, 29.6, t));
+      height = 'height 1 mm'; diff = '4.905 Pa'; note = 'this wedge, 1 mm';
+    } else if (t < 36) {
+      scale = lerp(0.62, 0.42, smooth(32, 33.6, t));
+      height = 'a point'; diff = '0 Pa'; note = 'the difference is zero';
+    } else {
+      scale = 0.55; height = 'height 1 mm'; diff = ''; note = 'equal on every face';
+    }
     const spin = t < 36 ? 28 * Math.PI / 180 : lerp(20, 70, smooth(36.4, 45.5, t)) * Math.PI / 180;
-    const depth = Math.min(scene.x1 - scene.x0, scene.y1 - scene.y0) * 0.62 * scale;
-    const cx = (scene.x0 + scene.x1) / 2, cy = (scene.y0 + scene.y1) / 2 + fs;
-    const ax = cx - depth * 0.45, ay = cy + depth * 0.28;
-    const bx = ax + depth, by = ay;
+    const room = Math.min(scene.x1 - scene.x0, scene.y1 - scene.y0);
+    const depth = Math.max(fs * 5.2, room * 0.58 * scale);
+    const cx = (scene.x0 + scene.x1) / 2, cy = (scene.y0 + scene.y1) / 2;
+    const ax = cx - depth * 0.42, ay = cy + depth * 0.22;
+    const bx = ax + depth * 0.92, by = ay;
     const hx = ax + depth * Math.cos(spin), hy = ay - depth * Math.sin(spin);
     ctx.fillStyle = theme.water;
     ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(hx, hy); ctx.closePath(); ctx.fill();
@@ -284,25 +303,22 @@
     const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
     const inward = (p, q, c) => {
       const m = mid(p, q), vx = c[0] - m[0], vy = c[1] - m[1], len = Math.hypot(vx, vy) || 1;
-      return [m[0], m[1], m[0] + vx / len * fs * (1.1 + 1.4 * scale), m[1] + vy / len * fs * (1.1 + 1.4 * scale)];
+      const reach = fs * 2.15;
+      return [m[0], m[1], m[0] + vx / len * reach, m[1] + vy / len * reach];
     };
-    [[ [ax, ay], [bx, by] ], [ [bx, by], [hx, hy] ], [ [hx, hy], [ax, ay] ]].forEach(([p, q]) => {
+    [[[ax, ay], [bx, by]], [[bx, by], [hx, hy]], [[hx, hy], [ax, ay]]].forEach(([p, q]) => {
       const a = inward(p, q, [cx, cy]);
       arrow(ctx, a[2], a[3], a[0], a[1], theme.ink, 1.5, 7);
     });
-    const weight = fs * (0.4 + 3.2 * scale * scale);
+    const weight = fs * (0.55 + 3.4 * scale * scale);
     arrow(ctx, cx, cy, cx, cy + weight, theme.dye, 2, 7);
-    const bar = smooth(24, 25, t);
-    if (bar > 0.02 && t < 36.2) {
-      const which = t < 28 ? 4905 : t < 32 ? 4.905 : 0;
-      const yb = scene.y1 - fs * 1.2;
-      ctx.save(); ctx.globalAlpha *= bar * (1 - smooth(35.4, 36.2, t));
-      line(ctx, [[scene.x0 + 8, yb], [scene.x0 + 8 + (scene.x1 - scene.x0) * 0.55 * (which === 0 ? 0.04 : which > 10 ? 1 : 0.45), yb]], theme.accent, 6);
-      ctx.restore();
+    if (diff) {
+      const yb = scene.y0 + fs * 1.15;
+      const frac = diff === '4905 Pa' ? 1 : diff === '4.905 Pa' ? 0.46 : 0.08;
+      const x0 = scene.x0 + 10;
+      line(ctx, [[x0, yb], [x0 + (scene.x1 - scene.x0) * 0.42 * frac, yb]], theme.accent, 6);
     }
-    const height = t < 11 ? 'height 1 m' : 'height 1 mm';
-    const diff = t < 24 ? '' : t < 28 ? '4905 Pa' : t < 32 ? '4.905 Pa' : t < 36 ? '0 Pa' : 'equal on every face';
-    [height, diff, t >= 36 ? 'the angle does not matter' : 'weight shrinks faster'].forEach((row, i) => {
+    [height, diff, note].forEach((row, i) => {
       if (row) kit.text(ctx, row, scene.tx, scene.ty + i * fs * 1.95, { px: fs, plate: true });
     });
   }
@@ -319,7 +335,7 @@
     ],
     notes: [
       'Equation (2.8) gives the difference of the two face pressures as ρ g δz / 2. The plan uses ρ = 1000 kg/m³ and g = 9.81 m/s², so the difference is 4905 Pa on a wedge 1 m high and 4.905 Pa on a wedge 1 mm high. At a point the height is zero and the difference is zero.',
-      'The weight arrow is drawn proportional to the square of the wedge size and the pressure arrows proportional to the size, so the weight disappears first. That is the volume-against-area argument, not a second formula. The last part turns the lower angle from 20° to 70° with the three pressure arrows kept equal.',
+      'The weight arrow is drawn proportional to the square of the wedge size. The pressure arrows keep a readable length, so the weight disappears first. That is the volume-against-area argument, not a second formula. From 24 s each value is shown on its own wedge: 4905 Pa with the 1 m wedge, 4.905 Pa with the 1 mm wedge, and 0 Pa at a point. The wedge never shrinks below a readable size. The last part turns the lower angle from 20° to 70° with the three pressure arrows kept equal.',
     ],
   });
 })();
