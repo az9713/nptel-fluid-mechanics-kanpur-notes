@@ -2,6 +2,11 @@
 
 The film scripts expose the values they draw. This module calculates those values
 again. A film that is not part of this batch returns None.
+
+The shared film checker does not import this module, so the shared file can stay
+byte-identical across pull requests. Run this file on its own:
+
+    python3 tools/film_numbers_b.py
 """
 from __future__ import annotations
 
@@ -245,3 +250,89 @@ def check_batch_b(fid, numbers):
     if check is None:
         return None
     return check(numbers)
+
+
+# The shared checker stays byte-identical with the other film PRs, so it does not import this module.
+# Run this file to check the batch B numbers and the strings each beat must show.
+_RECORD = '''(() => {
+  window.__texts = [];
+  const original = CanvasRenderingContext2D.prototype.fillText;
+  CanvasRenderingContext2D.prototype.fillText = function (s, x, y) {
+    window.__texts.push({s: String(s), alpha: this.globalAlpha});
+    return original.apply(this, arguments);
+  };
+  window.__frame = (id, t) => { window.__texts = []; FluidFilms.seek(id, t); return window.__texts; };
+})()'''
+
+
+def _plans():
+    import re
+    from pathlib import Path
+    plan = (Path(__file__).resolve().parents[1] / 'ANIMATION_PLAN.md').read_text(encoding='utf-8')
+    films = {}
+    for line in plan.split('<!-- MAP-START -->')[1].split('<!-- MAP-END -->')[0].splitlines():
+        cell = [c.strip() for c in line.strip().strip('|').split('|')]
+        if len(cell) == 10 and cell[1].isdigit() and cell[0] in _CHECKS:
+            films[cell[0]] = {'chapter': int(cell[1])}
+    for fid, film in films.items():
+        part = plan.split(f'\n#### {fid}. ')[1]
+        part = re.split(r'\n#{3,4} ', part)[0]
+        film['storyboard'] = part
+        film['beats'] = [(float(a), float(b)) for a, b in re.findall(r'^\| (\d+)-(\d+) \|', part, re.M)]
+    return films
+
+
+def main():
+    from pathlib import Path
+    from playwright.sync_api import sync_playwright
+    root = Path(__file__).resolve().parents[1]
+    films = _plans()
+    failures = []
+    if set(films) != set(_CHECKS):
+        failures.append(f'plan is missing {sorted(set(_CHECKS) - set(films))}')
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        chapters = {}
+        for fid, film in films.items():
+            chapters.setdefault(film['chapter'], []).append(fid)
+        for chapter, ids in sorted(chapters.items()):
+            path = next(root.glob(f'chapter-{chapter:02d}-*.html'))
+            context = browser.new_context(viewport={'width': 1280, 'height': 900})
+            context.add_init_script(_RECORD)
+            page = context.new_page()
+            page.goto(path.as_uri(), wait_until='load')
+            page.evaluate('async () => { await MathJax.startup.promise; await document.fonts.ready; }')
+            listed = {item['id']: item for item in page.evaluate('FluidFilms.list()')}
+            for fid in ids:
+                film = listed[fid]
+                try:
+                    problems = check_batch_b(fid, film['numbers'])
+                except Exception as error:
+                    problems = [str(error)]
+                failures += [f'{fid}: {problem}' for problem in problems]
+                seen = [set() for _ in films[fid]['beats']]
+                for step in range(int(2 * film['seconds']) + 1):
+                    t = step / 2
+                    texts = page.evaluate('([id, t]) => __frame(id, t)', [fid, t])
+                    clear = [item['s'] for item in texts if item['alpha'] > 0.5]
+                    beat = max(k for k, bounds in enumerate(films[fid]['beats']) if bounds[0] <= t)
+                    seen[beat].update(clear)
+                    for words, start, end in ALWAYS_B.get(fid, []):
+                        if start <= t <= end and not any(words in s for s in clear):
+                            failures.append(f'{fid}: {words!r} is not visible at {t} s')
+                for k, words in enumerate(SHOWN_B[fid]):
+                    for word in words:
+                        if word not in films[fid]['storyboard']:
+                            failures.append(f'{fid}: {word!r} is not in the storyboard')
+                        if not any(word in s for s in seen[k]):
+                            failures.append(f'{fid}: beat {k + 1} does not show {word!r}')
+            context.close()
+        browser.close()
+    for line in failures:
+        print('FAIL', line)
+    print(f'Batch B numbers: {len(_CHECKS)} films. ' + (f'FAILED, {len(failures)} problems.' if failures else 'All checks passed.'))
+    return 1 if failures else 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

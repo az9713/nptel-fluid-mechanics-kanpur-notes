@@ -20,11 +20,106 @@
     during: (a, b, t, ramp = 0.5) => Math.min(smooth(a, a + ramp, t), 1 - smooth(b - ramp, b, t)),
     // Repeatable pseudo-random number in [0, 1).
     hash: n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); },
-    text(ctx, string, x, y, { px = MIN_LABEL, color, align = 'left', bold = false } = {}) {
-      ctx.font = `${bold ? '700' : '400'} ${Math.max(MIN_LABEL, px)}px ${ctx.filmFont}`;
+    // Keep a label inside the picture on a wide font. Scale it down to 12 px, then wrap once.
+    text(ctx, string, x, y, { px = MIN_LABEL, color, align = 'left', bold = false, plate = false } = {}) {
+      const pad = 8, picture = ctx.filmWidth || 0, height = ctx.filmHeight || 0;
+      let size = Math.max(MIN_LABEL, px);
+      const setFont = s => { ctx.font = `${bold ? '700' : '400'} ${s}px ${ctx.filmFont}`; };
+      const badge = () => (ctx.filmAvoid || [])[0];
+      const limit = () => {
+        if (!picture) return Infinity;
+        let room = align === 'center' ? picture - 2 * pad : align === 'right' ? x - pad : picture - pad - x;
+        const box = badge();
+        // A label in the evidence badge's band stays left of the badge, including its border.
+        if (box && y - size < box.b + 2 && y + size * 0.35 > box.t) {
+          if (align === 'left' && x < box.l) room = Math.min(room, box.l - 6 - x);
+          if (align === 'center' && x < box.l - 8) room = Math.min(room, 2 * (box.l - 6 - x));
+        }
+        return Math.max(MIN_LABEL, room);
+      };
+      ctx.letterSpacing = '0' + 'px';
+      setFont(size);
+      let room = limit(), guard = 0;
+      while (ctx.measureText(string).width > room + 0.5 && size > MIN_LABEL + 0.05 && guard++ < 6) {
+        size = Math.max(MIN_LABEL, size * room / ctx.measureText(string).width);
+        setFont(size);
+        room = limit();
+      }
+      let lines = [string], spacing = 0;
+      const tooWide = () => ctx.measureText(string).width > room + 0.5;
+      // Squeeze a line that is only a little too wide before wrapping it onto the row below.
+      if (picture && tooWide()) {
+        const width = ctx.measureText(string).width, count = Math.max(1, string.length - 1);
+        const squeeze = Math.min(0.8, (width - room) / count + 0.02);
+        if (width - squeeze * count <= room + 0.5) { spacing = -squeeze; ctx.letterSpacing = `${spacing}px`; }
+      }
+      if (picture && !spacing && tooWide() && string.includes(' ') && ctx.measureText(string).width > room * 1.08) {
+        const words = string.split(' ');
+        let best = null, widest = Infinity;
+        for (let i = 1; i < words.length; i++) {
+          const pair = [words.slice(0, i).join(' '), words.slice(i).join(' ')];
+          const span = Math.max(ctx.measureText(pair[0]).width, ctx.measureText(pair[1]).width);
+          if (span < widest) { widest = span; best = pair; }
+        }
+        if (best && widest <= room + 0.5) lines = best;
+      }
+      if (lines.length === 1 && tooWide()) {
+        const width = ctx.measureText(string).width;
+        spacing = -Math.min(0.8, (width - room) / Math.max(1, string.length - 1) + 0.02);
+        ctx.letterSpacing = `${spacing}px`;
+      }
+      setFont(size);
       ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
       if (color) ctx.fillStyle = color;
-      ctx.fillText(string, x, y);
+      const probe = ctx.measureText('Mg');
+      const ascent = probe.actualBoundingBoxAscent || size * 0.8;
+      const descent = probe.actualBoundingBoxDescent || size * 0.25;
+      const gap = ascent + descent + 3;
+      let top = y;
+      if (height && lines.length > 1) {
+        const bottom = top + gap + descent;
+        if (bottom > height - 4) top -= bottom - (height - 4);
+        if (top - ascent < 4) top += 4 - (top - ascent);
+      }
+      const obstacles = () => (ctx.filmAvoid || []).concat(ctx.filmBoxes || []);
+      const boxesAt = yy => lines.map((line, i) => {
+        const m = ctx.measureText(line), baseline = yy + i * gap;
+        return { l: x - m.actualBoundingBoxLeft, r: x + m.actualBoundingBoxRight,
+          t: baseline - m.actualBoundingBoxAscent, b: baseline + m.actualBoundingBoxDescent };
+      });
+      const hits = (mine, box) => Math.min(mine.r, box.r) - Math.max(mine.l, box.l) > 1
+        && Math.min(mine.b, box.b) - Math.max(mine.t, box.t) > 1;
+      for (let step = 0; step < 6; step++) {
+        let down = 0, up = 0;
+        for (const mine of boxesAt(top)) for (const box of obstacles()) if (hits(mine, box)) {
+          down = Math.max(down, box.b + 2 - mine.t);
+          up = Math.max(up, mine.b + 2 - box.t);
+        }
+        if (!down) break;
+        const lowest = top + down + (lines.length - 1) * gap + descent;
+        if (!height || lowest <= height - 2) top += down;
+        else if (top - up - ascent >= 2) top -= up;
+        else break;
+      }
+      if (ctx.globalAlpha > 0.5) {
+        ctx.filmBoxes = obstacles().filter(box => !(ctx.filmAvoid || []).includes(box));
+        boxesAt(top).forEach(box => ctx.filmBoxes.push(box));
+      }
+      if (plate && ctx.filmPlate && ctx.globalAlpha > 0.45) {
+        ctx.save();
+        ctx.globalAlpha = 1; ctx.fillStyle = ctx.filmPlate;
+        lines.forEach((line, i) => {
+          const m = ctx.measureText(line);
+          const l = x - m.actualBoundingBoxLeft - 4, r = x + m.actualBoundingBoxRight + 4;
+          const a = top + i * gap - m.actualBoundingBoxAscent - 3, b = top + i * gap + m.actualBoundingBoxDescent + 3;
+          ctx.fillRect(l, a, Math.max(1, r - l), Math.max(1, b - a));
+        });
+        ctx.restore();
+        setFont(size); ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+        if (color) ctx.fillStyle = color;
+      }
+      lines.forEach((line, i) => ctx.fillText(line, x, top + i * gap));
+      ctx.letterSpacing = '0' + 'px';
     },
     line(ctx, points, color, width = 1.5, dash = []) {
       ctx.beginPath();
@@ -65,10 +160,18 @@
     const narrow = w < 520, large = document.body.classList.contains('large-text');
     const size = { w, h, narrow, fs: (narrow ? 12 : 15) * (large ? 1.13 : 1) };
     ctx.filmFont = theme.font;
+    ctx.filmWidth = w; ctx.filmHeight = h; ctx.filmPlate = theme.panel;
     ctx.setTransform(W / w, 0, 0, H / h, 0, 0);
     ctx.globalAlpha = 1; ctx.setLineDash([]); ctx.lineJoin = ctx.lineCap = 'round';
     ctx.fillStyle = theme.panel; ctx.fillRect(0, 0, w, h);
+    ctx.font = `700 ${size.fs}px ${theme.font}`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.letterSpacing = '0' + 'px';
+    const badgeText = ctx.measureText(film.label);
+    const badgeWidth = badgeText.width + size.fs, badgeLeft = w - badgeWidth - 6, badgeTop = 5, badgeHeight = size.fs * 1.6;
+    ctx.filmAvoid = [{ l: badgeLeft - 3, r: w - 2, t: badgeTop - 2, b: badgeTop + badgeHeight + 3 }];
+    ctx.filmBoxes = [];
     ctx.save(); film.draw(ctx, t, size, theme, kit); ctx.restore();
+    ctx.filmAvoid = []; ctx.filmBoxes = [];
     // The evidence label is drawn last, so that no scene can cover it.
     ctx.font = `700 ${size.fs}px ${theme.font}`;
     const width = ctx.measureText(film.label).width + size.fs;
