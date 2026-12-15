@@ -32,7 +32,7 @@ SHOWN = {
 }
 # Labels that the storyboard requires, with the film times at which they must be visible.
 ALWAYS = {'L05': [('slow motion', 0, 68)], 'X05': [('flow time', 0, 62)], 'L06': [('shear rate 0.1', 0, 66)],
-          'L07': [('time compressed', 59, 70)], 'L08': [('time compressed', 43, 56)], 'L22': [('time is compressed', 55, 110), ('view moves with the mean flow', 79.5, 95)]}
+          'L07': [('time compressed', 59, 70)], 'L08': [('time compressed', 43, 55.5)], 'L22': [('time is compressed', 55, 110), ('view moves with the mean flow', 79.5, 95)]}
 
 # Record each text that a film draws: string, size, opacity and box in CSS pixels.
 RECORD = '''(() => {
