@@ -84,15 +84,33 @@
       ctx.strokeRect(xL, by, bw, bh);
       ctx.strokeRect(xR, by, bw, bh);
     });
-    // Balance bars, then a second flow-work block that is crossed out.
-    const showBars = smooth(39, 42, t);
-    const vals = [['3.507', shaftW], ['0.200', HEAT], ['3.007', mechanicalW], ['0.700', internalW]];
+    // Beat 2: a work counter fills up to the pressure work, 1000 W.
+    faded(ctx, smooth(11.4, 13, t) * (1 - smooth(23, 24.4, t)), () => {
+      const y = y1 + 16, maxW = Math.min(168, (x1 - x0) * 0.62), bh2 = 16;
+      ctx.strokeStyle = theme.ink;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x0, y, maxW, bh2);
+      ctx.fillStyle = theme.eddy;
+      ctx.fillRect(x0, y, maxW * smooth(12, 22, t), bh2);
+    });
+    // Beat 4: four named bars. Each value sits under its own name, beside its bar.
+    const showBars = smooth(39, 42, t) * (1 - smooth(50.4, 51.6, t));
     faded(ctx, showBars, () => {
-      const n = 4, slot = (x1 - x0) / n, barW = Math.min(28, slot * 0.45), maxH = (foot - y1 - fs * 1.6) * 0.85;
-      vals.forEach(([, value], i) => {
-        const x = x0 + slot * (i + 0.5) - barW / 2, bh2 = maxH * value / shaftW;
-        ctx.fillStyle = i < 2 ? theme.eddy : theme.dye;
-        ctx.fillRect(x, foot - 4 - bh2, barW, bh2);
+      const items = [
+        ['shaft work', '3.507 kW', shaftW, theme.eddy],
+        ['heat', '0.200 kW', HEAT, theme.dye],
+        ['mechanical', '3.007 kW', mechanicalW, theme.eddy],
+        ['remainder', '0.700 kW', internalW, theme.dye],
+      ];
+      const colW = (x1 - x0) / 2, rowH = (foot - y1 - 12) / 2;
+      items.forEach((it, i) => {
+        const col = i % 2, row = Math.floor(i / 2);
+        const x = x0 + col * colW, y = y1 + 10 + row * rowH;
+        const maxH = Math.max(14, rowH - fs * 3.1), bh2 = Math.max(3, maxH * it[2] / shaftW);
+        ctx.fillStyle = it[3];
+        ctx.fillRect(x, y + maxH - bh2, 12, bh2);
+        text(it[0], x + 18, y + fs);
+        text(it[1], x + 18, y + fs + fs * 1.4, { bold: true });
       });
     });
     const extra = smooth(54, 58, t);
@@ -109,14 +127,11 @@
 
     const base = foot + fs * 1.15;
     faded(ctx, smooth(1, 3, t) * (1 - smooth(10, 11.2, t)), () => text('push', x0, base));
-    faded(ctx, smooth(14, 17, t) * (1 - smooth(24, 25.2, t)), () => text('1000 W', x0, base, { bold: true }));
-    faded(ctx, smooth(30, 33, t) * (1 - smooth(37, 38.2, t)), () => text('enthalpy', x0, base, { bold: true }));
-    faded(ctx, showBars * (1 - smooth(50.4, 51.5, t)), () => {
-      text('3.507', x0, base, { bold: true });
-      text('0.200', w / 2, base, { bold: true });
-      text('3.007', x0, base + fs * 1.35, { bold: true });
-      text('0.700', w / 2, base + fs * 1.35, { bold: true });
+    faded(ctx, smooth(13.5, 15, t) * (1 - smooth(23, 24.4, t)), () => {
+      text('flow work', x0, base);
+      text('1000 W', x0, base + fs * 1.35, { bold: true });
     });
+    faded(ctx, smooth(30, 33, t) * (1 - smooth(37, 38.2, t)), () => text('enthalpy', x0, base, { bold: true }));
     faded(ctx, smooth(56, 59, t), () => {
       text('1000 W', x0, base, { bold: true });
       text('already in enthalpy', x0, base + fs * 1.35, { color: theme.muted });
@@ -170,7 +185,8 @@
     const pipes = [['flat', 0], ['parabola', 1]];
     pipes.forEach(([mode, k]) => {
       const x = pad + k * (colW + gap);
-      const yTop = top + fs + 2, yBot = foot - 6, yc = (yTop + yBot) / 2, R = (yBot - yTop) / 2;
+      const lane = Math.min(fs * 7, (foot - top) * 0.34);
+      const yTop = top + fs + 2, yBot = foot - lane, yc = (yTop + yBot) / 2, R = (yBot - yTop) / 2;
       ctx.fillStyle = theme.water;
       ctx.fillRect(x, yTop, colW, yBot - yTop);
       line(ctx, [[x, yTop], [x + colW, yTop]], theme.ink, 2);
@@ -185,7 +201,7 @@
       }
       line(ctx, pts, theme.ink, 2);
       // Four rings, as bars from the profile toward the right, only in the second beat.
-      if (t >= 10 && t < 36) {
+      if (t >= 10 && t < 24) {
         const rings = [0.15, 0.4, 0.65, 0.88];
         rings.forEach(s => {
           const v = nn === 0 ? 1 : speedN(nn, s);
@@ -195,6 +211,14 @@
           line(ctx, [[x + 4, yy], [x + 4 + len, yy]], mode === 'flat' ? theme.eddy : theme.dye, narrow ? 3 : 4);
           line(ctx, [[x + 4, yc + s * R * 0.92], [x + 4 + len, yc + s * R * 0.92]], mode === 'flat' ? theme.eddy : theme.dye, narrow ? 3 : 4);
         });
+      }
+      // Beat 3: two energy bars fill, 45 W under the flat pipe and 90 W under the parabola.
+      if (t >= 24 && t < 36.4) {
+        const fill = smooth(24.4, 33, t);
+        const frac = mode === 'flat' ? 0.5 : 1;
+        const bh2 = Math.max(2, (lane - fs * 0.4) * frac * fill);
+        ctx.fillStyle = mode === 'flat' ? theme.eddy : theme.dye;
+        ctx.fillRect(x + colW / 2 - 16, foot - 4 - bh2, 32, bh2);
       }
     });
     const base = foot + fs * 1.15;
@@ -233,7 +257,7 @@
     notes: [
       'Both pipes carry 10 kg/s at a mean speed of 3 m/s. Kinetic flux is ½ ṁ α V². A flat profile has α = 1 and carries 45 W. The parabola v = 2 V (1 − r²/R²) has α = 2 by equation (8.12) and carries 90 W.',
       'The family drawn here is v/V = (1 − (r/R)^n) (n + 2)/n. At n = 2 it is the parabola. As n grows the profile flattens and α falls toward 1. The same integral that gives α = 2 at n = 2 gives α = 1.3207 at n = 7 and α = 1.0464 at n = 50.',
-      'The bars in the second part are the ring speeds raised to the first, second and third power, scaled so the centre of the parabola at the third power fills the pipe. They are not a second velocity profile.',
+      'The marks in the second beat are the ring speeds raised to the first, second and third power, scaled so the centre of the parabola at the third power fills the pipe. They are not a second velocity profile. The third beat fills two bars, 45 W and 90 W.',
     ],
   });
 
@@ -273,7 +297,7 @@
     for (const a of [0.4, 2.1, 3.8]) line(ctx, [[fanX + 16, yD], [fanX + 16 + Math.cos(a) * ductH * 0.36, yD + Math.sin(a) * ductH * 0.36]], theme.ink, 2);
     // A few slow arrows into the bell, then along the duct. Length grows when the speed doubles.
     const reach = (0.55 + 0.45 * speedUp);
-    faded(ctx, smooth(2, 6, t), () => {
+    faded(ctx, smooth(2, 6, t) * (1 - smooth(21, 23, t)), () => {
       const spots = [[0.15, -0.7], [0.28, -0.15], [0.28, 0.55], [0.42, 0.9]];
       spots.forEach(([fx, fy], i) => {
         const x = pad + fx * (fanX - pad), y = yD + fy * ductH * 1.3;
@@ -282,7 +306,7 @@
       arrow(ctx, fanX + 36, yD, fanX + 36 + 40 * reach, yD, theme.dye, 2.5, 7);
     });
     // Pressure along the duct: it falls before the fan and returns at the fan.
-    faded(ctx, smooth(10, 14, t) * (1 - smooth(33, 36, t)), () => {
+    faded(ctx, smooth(10, 14, t) * (1 - smooth(21, 23.2, t)), () => {
       const yb = foot - 8, yt = yD + ductH / 2 + 16, xA = pad, xB = w - pad;
       const pts = [];
       for (let i = 0; i <= 40; i++) {
@@ -296,12 +320,36 @@
       line(ctx, pts, theme.ink, 2);
       line(ctx, [[xA, yt + (yb - yt) * 0.28], [xB, yt + (yb - yt) * 0.28]], theme.muted, 1, [4, 3]);
     });
-    // Power bar. Eight times the power is a bar eight times as tall; it grows in the last beat.
-    faded(ctx, smooth(34, 37, t), () => {
-      const grow = smooth(36, 43, t);
-      const bh = (foot - top) * 0.55 * (0.125 + 0.875 * grow);
+    // Beat 3: twice the mass, and four times the energy in each kilogram.
+    faded(ctx, smooth(22.4, 24.5, t) * (1 - smooth(34.2, 35.6, t)), () => {
+      // Keep both groups on the open side of the bell mouth, so neither block meets the fan.
+      const y = yD + ductH / 2 + 18;
+      const room = Math.max(64, foot - y - fs * 4.2);
+      const bw = Math.min(16, room / 6), gap = 5;
+      const mass2 = smooth(24, 28, t), four = smooth(26, 32, t);
+      const yE = y + bw + fs * 2.5;
+      ctx.fillStyle = theme.eddy;
+      ctx.fillRect(pad, y, bw, bw);
+      ctx.save();
+      ctx.globalAlpha *= mass2;
+      ctx.fillRect(pad + bw + gap, y, bw, bw);
+      ctx.restore();
       ctx.fillStyle = theme.dye;
-      ctx.fillRect(pad, foot - 4 - bh, 16, bh);
+      ctx.fillRect(pad, yE, bw, bw);
+      const tall = bw * (1 + 3 * four);
+      ctx.fillRect(pad + bw + gap, yE, bw, tall);
+      text('mass ×2', pad + bw * 2 + gap + 8, y + bw * 0.8);
+      text('energy ×4', pad + bw * 2 + gap + 8, yE + bw * 0.8);
+    });
+    // Beat 4: the power bar grows to eight times a 500 W reference that stays put.
+    faded(ctx, smooth(36.2, 37.6, t), () => {
+      const grow = smooth(36.8, 43, t);
+      const ref = Math.min(28, (foot - top) * 0.07);
+      const hBig = ref * (1 + 7 * grow);
+      ctx.fillStyle = theme.eddy;
+      ctx.fillRect(pad, foot - 4 - ref, 16, ref);
+      ctx.fillStyle = theme.dye;
+      ctx.fillRect(pad + 100, foot - 4 - hBig, 16, hBig);
     });
     const base = foot + fs * 1.15;
     faded(ctx, smooth(3, 6, t) * (1 - smooth(9, 10, t)), () => {
@@ -309,8 +357,13 @@
       text('18.8207 m/s', pad, base + fs * 1.35);
     });
     faded(ctx, smooth(14, 17, t) * (1 - smooth(21, 22, t)), () => text('−265.665 Pa', pad, base, { bold: true }));
-    faded(ctx, smooth(26, 29, t) * (1 - smooth(35, 36, t)), () => text('4000 W', pad, base, { bold: true }));
-    faded(ctx, smooth(38, 41, t), () => text('37.641 m/s', pad, base, { bold: true }));
+    faded(ctx, smooth(27, 29, t) * (1 - smooth(34.4, 35.4, t)), () => text('4000 W', pad, base, { bold: true }));
+    faded(ctx, smooth(37.2, 39, t), () => {
+      text('500 W', pad, base, { bold: true });
+      text('8×', pad + 60, base, { bold: true });
+      text('4000 W', pad + 100, base, { bold: true });
+      text('37.641 m/s', pad, base + fs * 1.35, { bold: true });
+    });
   }
 
   (window.FluidFilmData ||= []).push({
@@ -325,7 +378,7 @@
     ],
     notes: [
       'Equation (8.18): V = (2 P / (ρ A))^(1/3), with the lecture values ρ = 1.5 kg/m³, A = 0.1 m² and P = 500 W. That speed is 18.8207 m/s. The inlet gauge pressure with no loss is −ρ V²/2 = −265.665 Pa.',
-      'Power is mass flow times V²/2, and mass flow is proportional to V, so power grows as V³. Eight times the power, 4000 W, doubles the speed to 37.641 m/s. The fan disk is a symbol. Its blades do not move.',
+      'Power is mass flow times V²/2, and mass flow is proportional to V, so power grows as V³. Twice the speed is twice the mass each second and four times the energy in each kilogram. Eight times the power, 4000 W, doubles the speed to 37.641 m/s. The last bars keep a 500 W reference beside the 4000 W bar. The fan disk is a symbol. Its blades do not move.',
       'The pressure curve is a sketch of the ideal horizontal fan: total head is flat, pressure head falls in the inlet and is restored at the fan. It is not a measured traverse. The dashed line is the atmospheric gauge.',
     ],
   });
