@@ -123,7 +123,7 @@
   const N3 = [1 / 3, 2 / 3, 2 / 3];   // the sloping face of the tetrahedron (the chapter's check)
   const x03 = { centre: CENTRE, radius: RADIUS, shear_free: FREE.map(p => cut(p).normal), shear_free_angles_deg: FREE.map(p => p * 180 / Math.PI),
     sloping_traction: traction(N3), face_sum: [0, 1, 2].map(j => traction(N3)[j] - N3.reduce((s, ni, i) => s + ni * T[i][j], 0)) };
-  const angleAt = t => t < 42 ? Math.PI / 2 * kitSmooth(13, 27, t) : Math.PI * kitClamp((t - 43.5) / 13);
+  const angleAt = t => t < 35 ? Math.PI / 2 * kitSmooth(13, 27, t) : Math.PI * kitClamp((t - 43.5) / 13);   // the snap to 0 is at 35 s, while the block is hidden (29.2 to 41.6 s)
   const kitClamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
   const kitSmooth = (a, b, x) => { const u = kitClamp((x - a) / (b - a)); return u * u * (3 - 2 * u); };
 
