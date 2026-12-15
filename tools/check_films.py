@@ -97,6 +97,25 @@ RECORD = '''(() => {
     }
     return hits;
   };
+  // L32 beat 2: the solid plate profile must actually be painted. Four points lie on that curve, between the arrows.
+  window.__plateInk = () => {
+    const pts = window.__plateCurve;
+    if (!pts || pts.length < 4) return false;
+    const canvas = document.querySelector('#film-L32 .film-live canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const sx = canvas.width / canvas.clientWidth, sy = canvas.height / canvas.clientHeight;
+    const hex = getComputedStyle(canvas).getPropertyValue('--film-dye').trim().replace('#', '');
+    const dr = parseInt(hex.slice(0, 2), 16), dg = parseInt(hex.slice(2, 4), 16), db = parseInt(hex.slice(4, 6), 16);
+    let hit = 0;
+    for (const [px, py] of pts) {
+      const x = Math.round(px * sx), y = Math.round(py * sy);
+      const data = ctx.getImageData(Math.max(0, x - 2), Math.max(0, y - 2), 5, 5).data;
+      for (let i = 0; i < data.length; i += 4) {
+        if (Math.abs(data[i] - dr) + Math.abs(data[i + 1] - dg) + Math.abs(data[i + 2] - db) < 50) { hit++; break; }
+      }
+    }
+    return hit >= 3;
+  };
 })()'''
 # Put a copy of each film in a second section, to test that only one film plays at a time.
 DUPLICATE = '''(() => {
@@ -1269,6 +1288,8 @@ def check_film(page, fid, plan, fail):
             for word in words:
                 if not any(word in s for s in seen[k]):
                     fail(f'beat {k + 1} does not show {word!r}')
+        if fid == 'L32' and not page.evaluate("() => { window.__frame('L32', 20); return window.__plateInk(); }"):
+            fail(f'plate profile curves are not drawn (picture {w} px{", large text" if large else ""})')
         if large:
             page.locator('#text-toggle').click()
 
