@@ -226,7 +226,7 @@
         else { ctx.moveTo(px, py - r * 1.2); ctx.lineTo(px + r * 1.1, py + r * 0.9); ctx.lineTo(px - r * 1.1, py + r * 0.9); ctx.closePath(); }
         ctx.fill();
         const label = l32.delta99_mm[i].toFixed(2);
-        if (i < 2) text(label, px + 8, py + fs * 1.35, { bold: true }); else text(label, px + 8, py - fs * 0.9, { bold: true });
+        if (i < 2) text(label, px + 8, py + fs * 1.35, { bold: true }); else text(label, px - 8, py - fs * 0.9, { align: 'right', bold: true });
       }));
       // four times the distance: two times the thickness
       faded(ctx, smooth(19.5, 20.5, t), () => {
