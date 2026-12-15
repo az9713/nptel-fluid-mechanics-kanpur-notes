@@ -131,12 +131,16 @@
     } else {
       const compare = t >= 37;
       const logBox = narrow
-        ? { x0: 8, y0: fs * 2.15, x1: w - 8, y1: compare ? h * 0.34 : h * 0.54 }
+        ? { x0: 8, y0: fs * 2.15, x1: w - 8, y1: compare ? h * 0.295 : h * 0.54 }
         : { x0: 14, y0: fs * 2.5, x1: w * 0.52, y1: h - fs };
-      const linTop = narrow ? h * 0.35 : fs * 2.5 + fs * 5.2;
+      const linTop = narrow ? h * 0.40 : fs * 2.5 + fs * 5.2;
       const linBox = narrow
         ? { x0: 8, y0: linTop, x1: w - 8, y1: h * 0.56 }
         : { x0: w * 0.55, y0: linTop, x1: w - 12, y1: h - fs };
+      if (narrow && compare) {
+        const rule = h * 0.348;
+        kit.line(ctx, [[8, rule], [w - 8, rule]], theme.ink, 1.5);
+      }
       drawFlowBars(ctx, kit, theme, fs, logBox, paint, [
         ['1 mm', 0.0017, logLevel(0.0017) * smooth(12, 22, t), false],
         ['2 mm', 0.028, logLevel(0.028) * smooth(12, 22, t), false],
