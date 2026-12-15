@@ -587,7 +587,7 @@
       text('beyond Λ = −12:', PX(0) + 10, PY(1.22));
       text('a drawing, not', PX(0) + 10, PY(1.22) + fs * 1.25);
       text('a solution', PX(0) + 10, PY(1.22) + fs * 2.5);
-      text('u < 0', PX(-0.17), gy1 + fs * 1.25, { align: 'center', bold: true });
+      text('u < 0', PX(0) - fs * 0.9, gy1 + fs * 1.25, { align: 'right', bold: true });   // a fixed gap left of the '0' tick (print is narrow)
     });
   }
 
