@@ -234,7 +234,7 @@
       ctx.fillStyle = t0 ? theme.muted : theme.dye; ctx.fill(); ctx.strokeStyle = theme.ink; ctx.lineWidth = 1.2; ctx.stroke();
     }
     faded(ctx, smooth(2, 3, t) * (1 - smooth(19.5, 20, t)), () => text('first puff', P(puff(0, s))[0], P(puff(0, s))[1] - 10, { align: 'center' }));
-    faded(ctx, smooth(48.6, 49.4, t), () => text(at(numbers.first_puff_10), X(8.54), Y(3.54) - 10, { align: 'center', bold: true }));
+    faded(ctx, smooth(48.6, 49.4, t), () => text(at(numbers.first_puff_10), X(8.54) - 8, Y(3.54) - 10, { align: 'right', bold: true }));   // above-left: clear of the 45° streamline
 
     // words and key: each line has its own style
     const KEYS = ['pathline: one puff, all times', 'streakline: all puffs, now', 'streamline: the wind, now'];
