@@ -75,7 +75,7 @@
       line(ctx, [[x, lower.find(p => p[0] >= x)?.[1] || pipeBot], [x, y0]], theme.line, 1);
       ctx.strokeStyle = theme.ink;
       ctx.strokeRect(x - c, y0, c * 2, yFloor - y0);
-      ctx.fillStyle = theme.water;
+      ctx.fillStyle = theme.eddy;
       ctx.fillRect(x - c + 1, y, c * 2 - 2, yFloor - y);
       if (i === 2) faded(ctx, smooth(40, 43, t), () => line(ctx, [[x - c, low], [x + c, low]], theme.accent, 2, [3, 3]));
     });
@@ -108,12 +108,15 @@
       ctx.fillStyle = theme.dye;
       ctx.fillRect(pad, base - fs * 0.75, 16, 3);
       text('total head', pad + 22, base, { bold: true });
-      text('15000 Pa', pad, base + fs * 1.35, { bold: true });
-      text('1.52905 m', w * 0.48, base + fs * 1.35, { bold: true });
+      ctx.fillStyle = theme.accent;
+      ctx.fillRect(w * 0.52, base - fs * 0.72, 16, 3);
+      text('velocity head', w * 0.52 + 22, base, { bold: true });
+      text('pressure drop 15000 Pa', pad, base + fs * 1.35, { bold: true });
+      text('pressure head 1.52905 m', pad, base + fs * 2.7, { bold: true });
     });
     faded(ctx, smooth(39, 41, t), () => {
-      text('1.414 m/s', pad, base, { bold: true });
-      text('5.657 m/s', pad, base + fs * 1.35, { bold: true });
+      text('inlet speed 1.414 m/s', pad, base, { bold: true });
+      text('throat speed 5.657 m/s', pad, base + fs * 1.35, { bold: true });
       text('not to scale', pad, base + fs * 2.7, { bold: true });
     });
   }
@@ -131,7 +134,7 @@
     notes: [
       'Exact. Equation (9.9) with the ideal discharge coefficient of 1. Diameters 0.100 and 0.050 m, so the area ratio is 4 and the speed ratio is 4. The pressure difference is 15000 Pa and the density is 1000 kg/m³.',
       'Continuity and Bernoulli give V₁² = 2 Δp / (ρ (16 − 1)) = 2, so V₁ = √2 = 1.414 m/s and V₂ = 4√2 = 5.657 m/s. The head Δp/(ρg) with g = 9.81 m/s² is 1.52905 m. The chapter also quotes a discharge coefficient of 0.98; this film keeps the ideal exchange named in the storyboard.',
-      'The pipe drawing uses the diameter ratio. The manometer is a level diagram. The orange line is the total head and stays flat. The dashed line on the outlet tube is marked not to scale.',
+      'The pipe drawing uses the diameter ratio. The manometer is a level diagram. Its water is drawn in the eddy colour so the column stays visible on both the light and the dark page. The orange line is the total head and stays flat. The teal curve is the velocity head. The dashed line on the outlet tube is marked not to scale.',
     ],
     sources: ['Chapter 9, equation (9.9), and the worked Venturi in that section.'],
   });
