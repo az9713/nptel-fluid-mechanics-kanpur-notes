@@ -117,7 +117,7 @@
       faded(ctx, fadeA, () => circleFlow(big, 'rigid', t, true));
       faded(ctx, smooth(12, 12.8, t), () => {
         circleFlow(big, 'vortex', t - 12, true);
-        text('centre excluded', big.cx, big.cy + HOLE * k + fs * 1.2, { align: 'center', bold: true });
+        text('centre excluded', big.cx, narrow ? big.cy + big.R + fs * 1.15 : big.cy - big.R - fs * 0.15, { align: 'center', bold: true });
       });
       crosses(0, t0 => circleCross('rigid', START + OMEGA0 * t0, t0, t), screen, fadeA);
       crosses(12, t0 => circleCross('vortex', START + C / R0 ** 2 * (t0 - 12), t0, t), screen, smooth(12, 12.8, t));
@@ -152,10 +152,13 @@
     const shearView = narrow ? { l: pad, r: w - pad, cy: big.cy, k: Math.min(100, 0.33 * w), prof: 36 } : { l: pad, r: 0.48 * w, cy: 0.5 * h, k: 150, prof: 60 };
     faded(ctx, fadeC, () => {
       const v = shearView, xs = v.l + v.prof + (narrow ? 20 : 50);
+      ctx.save();
+      if (!narrow) { ctx.beginPath(); ctx.rect(0, 0, col.x - 12, h); ctx.clip(); }
       plates(v, t - 27, true);
       text('top plate moves at U', v.r, v.cy - H * v.k - 10, { align: 'right' });
       const screen = ([x, y]) => [xs + (x - 0) * v.k, v.cy - y * v.k];
       crosses(27, t0 => shearCross(U / 2 * SLOW * (t0 - 27), t0, t), screen, 1);
+      ctx.restore();
     });
     rows([['shear flow, U = 1 m/s, h = 0.50 m', bold], [`path: straight, ${numbers.path_speed[2].toFixed(2)} m/s`], ['slow motion ×¼, a new cross every 2 s'],
       [arm[0] + rate(numbers.shear_arm_rates[1])], [arm[1] + rate(numbers.shear_arm_rates[0])],
@@ -336,7 +339,8 @@
         arrow(ctx, ...a, ...b, theme.ink, 3, 11);
         const u = [V[0], V[1]].map(c => c / Math.hypot(...V)), q = [-u[1], u[0]], s = 0.07;
         line(ctx, [S([P[0] + s * u[0], P[1] + s * u[1]]), S([P[0] + s * (u[0] + q[0]), P[1] + s * (u[1] + q[1])]), S([P[0] + s * q[0], P[1] + s * q[1]])], theme.ink, 1.5);
-        text('V', b[0] + 6, b[1] + fs * 0.9, { bold: true });
+        const vlen = Math.hypot(V[0], V[1]) || 1;
+        text('V', b[0] - V[1] / vlen * fs * 1.5, b[1] - V[0] / vlen * fs * 1.5, { bold: true, plate: true });
       });
       dot(...map(...P), 4, theme.ink);
     });
@@ -544,7 +548,7 @@
         }
         ctx.beginPath(); ctx.arc(v.cx, v.cy, Math.min(EXT, 2.2 * rc) * v.S, 0, TAU); ctx.fillStyle = g; ctx.fill();
         ring(v.cx, v.cy, rc * v.S, theme.eddy, 2, [6, 4]);
-        if (o.core) text('core', v.cx, Math.min(v.cy + (EXT - 0.1) * v.S, v.cy + rc * v.S + fs * 1.1), { align: 'center', bold: true });
+        if (o.core) text('core', v.cx, Math.max(fs * 1.25, v.cy - EXT * v.S - fs * 0.4), { align: 'center', bold: true });
       }
       for (const r of [0.5, 1, 1.5, 2]) ring(v.cx, v.cy, r * v.S, theme.line, 1);
       ring(v.cx, v.cy, EXT * v.S, theme.muted, 1.2);

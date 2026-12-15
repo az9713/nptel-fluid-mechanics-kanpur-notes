@@ -112,9 +112,9 @@
     });
     // beat 2: where the fluid enters and leaves the loop beside the source
     faded(ctx, during(14.6, 25.8, t), () => {
-      const c = Math.hypot(L.cx, L.cy), ux = L.cx / c, uy = L.cy / c, gap = L.r + 0.33;
-      text('in', X(L.cx - ux * gap), Y(L.cy - uy * gap) + fs * 0.35, { align: 'center', bold: true });
-      text('out', X(L.cx + ux * gap), Y(L.cy + uy * gap) + fs * 0.35, { align: 'center', bold: true });
+      const c = Math.hypot(L.cx, L.cy), ux = L.cx / c, uy = L.cy / c, gap = L.r + 0.55, side = 0.32;
+      text('in', X(L.cx - ux * gap - uy * side), Y(L.cy - uy * gap + ux * side), { align: 'center', bold: true, plate: true });
+      text('out', X(L.cx + ux * gap - uy * side), Y(L.cy + uy * gap + ux * side), { align: 'center', bold: true });
     });
 
     /* readings */
@@ -242,13 +242,15 @@
         if (plus) line(ctx, [[X(sx), Y(0) - 3.5], [X(sx), Y(0) + 3.5]], theme.ink, 2);
       }
       faded(ctx, 1 - smooth(10.5, 11.5, t), () => {
-        text('source +q', X(-a), Y(0) - 12, { align: 'right', bold: true });
-        text('sink −q', X(a), Y(0) + fs + 10, { align: 'left', bold: true });
+        text('source +q', pad, fs * 1.25, { bold: true });
+        text('sink −q', pad + fs * 8.2, fs * 1.25, { bold: true });   // left of the evidence badge, which owns the top right
       });
-      // the probe point (2, 1)
+      // the probe point (2, 1): the name sits off the streamline, with a leader that stops short of the words
       faded(ctx, smooth(23.5, 24.5, t), () => {
         ctx.fillStyle = theme.ink; ctx.fillRect(X(PROBE[0]) - 4, Y(PROBE[1]) - 4, 8, 8);
-        text('(2, 1)', X(PROBE[0]), Y(PROBE[1]) - 9, { align: 'center', bold: true });
+        const lx = X(PROBE[0]) - fs * 1.2, ly = Y(PROBE[1]) + fs * 1.7;
+        line(ctx, [[X(PROBE[0]) - 6, Y(PROBE[1]) + 6], [lx + fs * 0.4, ly - fs * 0.85]], theme.muted, 1);
+        text('(2, 1)', lx, ly, { align: 'right', bold: true, plate: true });
       });
     });
 

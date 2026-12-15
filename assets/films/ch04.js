@@ -60,7 +60,7 @@
       text('3 m/s × Δt', R0, below, { bold: true }); text('2 m/s × Δt', R1, below, { align: 'right', bold: true });
     });
     faded(ctx, 1 - smooth(57, 58, t), () => text('tank 5 m across', (x0 + x1) / 2, yT + fs * 1.4, { align: 'center', color: theme.muted }));
-    faded(ctx, during(4, 13.5, t), () => text('coloured: all matter in the box now', (x0 + x1) / 2, level + fs * 1.6, { align: 'center' }));
+    faded(ctx, during(4, 13.5, t), () => text('coloured: all matter in the box now', (x0 + x1) / 2, yB + fs * 1.75, { align: 'center' }));
 
     /* the balance */
     const ix = narrow ? pad : 0.6 * w, iw = narrow ? w - 2 * pad : w - pad - ix;
@@ -142,7 +142,7 @@
       ctx.strokeRect(b.x, b.y, b.w, b.h);
       text(['1: gas in a channel', '2: two liquids, one front', '3: air fills a closed tank'][i], b.x + 6, b.y + fs * 1.25, { bold: true });
       // picture band
-      const px0 = b.x + 8, px1 = b.x + b.w - 8, py0 = b.y + fs * 1.8, py1 = narrow ? b.y + b.h - fs * 3.3 : b.y + b.h * 0.52;
+      const px0 = b.x + 8, px1 = b.x + b.w - 8, py0 = b.y + fs * (i === 2 ? 3.15 : 1.8), py1 = narrow ? b.y + b.h - fs * 3.3 : b.y + b.h * 0.52;
       const local = i === 0 ? clamp(t - 10, 0, 16) : i === 1 ? clamp(t - 26, 0, 16) : clamp(t - 42, 0, 14);
       faded(ctx, smooth([10, 26, 42][i] - 0.6, [10, 26, 42][i], t), () => {
         const X = x => px0 + x / LEN * (px1 - px0), mid = (py0 + py1) / 2, half = (py1 - py0) * (i === 2 ? 0.5 : 0.32);
@@ -177,7 +177,7 @@
           faded(ctx, shade(rho, RHO1 - 0.6, RHO2), () => { ctx.fillStyle = theme.dye; ctx.fillRect(tx, py0, side, side); });
           ctx.strokeStyle = theme.ink; ctx.lineWidth = 2.5; ctx.strokeRect(tx, py0, side, side);
           line(ctx, [[tx - 22, py0 + side / 2], [tx, py0 + side / 2]], theme.ink, 4);
-          faded(ctx, during(42.5, 56, t), () => text('time compressed', px1, py0 + fs, { align: 'right', color: theme.muted }));
+          faded(ctx, during(42.5, 56, t), () => text('time compressed', b.x + 6, b.y + fs * 2.35, { color: theme.muted }));
         }
       });
       // lamps: filled and bold when on, hollow and plain when off
@@ -188,7 +188,7 @@
         ctx.beginPath(); ctx.arc(lx + r, ly - fs * 0.35, r, 0, 2 * Math.PI);
         if (on) { ctx.fillStyle = theme.accent; ctx.fill(); }
         ctx.strokeStyle = on ? theme.ink : theme.muted; ctx.lineWidth = 1.5; ctx.stroke();
-        text(name, lx + 2 * r + 4, ly, { bold: on, color: on ? theme.ink : theme.muted });
+        text(name, lx + 2 * r + 4, ly, { bold: on, color: on ? theme.ink : theme.muted, plate: narrow && j === 2 });
       });
       // readings
       const ry = narrow ? b.y + b.h - fs * 0.35 : b.y + b.h * 0.56 + fs * 1.2 + 3.4 * step, rx = b.x + 8;

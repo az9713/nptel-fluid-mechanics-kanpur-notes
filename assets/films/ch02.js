@@ -154,7 +154,8 @@
         const d = [-c.n[1], c.n[0]], L = B * 0.75;
         line(ctx, [[P[0] - d[0] * L, P[1] + d[1] * L], [P[0] + d[0] * L, P[1] - d[1] * L]], theme.ink, 3);
         line(ctx, [P, v(c.n, 0.45 * B)], theme.muted, 1.5, [4, 3]);
-        text('n', ...v(c.n.map(x => x * 1.12), 0.45 * B).map((q, i) => q + (i ? fs * 0.35 : 0)), { align: 'center', color: theme.muted, bold: true });
+        const nEnd = v(c.n, 0.45 * B), ndx = c.n[0], ndy = -c.n[1];
+        text('n', nEnd[0] + ndx * fs * 0.95, nEnd[1] + ndy * fs * 0.3, { align: ndx > 0.35 ? 'left' : ndx < -0.35 ? 'right' : 'center', color: theme.muted, bold: true, plate: true });
         const n2 = [c.normal * c.n[0], c.normal * c.n[1]], tip = v(c.t);
         faded(ctx, smooth(13.5, 15, t), () => {
           line(ctx, [P, v(n2)], theme.dye, 2.5, [6, 4]);
@@ -162,7 +163,8 @@
         });
         arrow(ctx, ...P, ...tip, theme.ink, 3, narrow ? 9 : 11);
         ctx.beginPath(); ctx.arc(...P, 4, 0, 2 * Math.PI); ctx.fillStyle = theme.ink; ctx.fill();
-        text('t', tip[0] + (tip[0] < P[0] ? -fs * 0.6 : fs * 0.6), tip[1] + fs * 0.35, { align: 'center', bold: true });
+        const tlen = Math.hypot(c.t[0], c.t[1]) || 1, tdx = c.t[0] / tlen, tdy = -c.t[1] / tlen;
+        text('t', tip[0] + tdx * fs * 1.15, tip[1] + tdy * fs * 0.3, { align: tdx > 0.35 ? 'left' : tdx < -0.35 ? 'right' : 'center', bold: true, plate: true });
       });
     });
 
@@ -191,11 +193,13 @@
       ctx.beginPath(); [A, Bv, C].forEach((p, i) => ctx[i ? 'lineTo' : 'moveTo'](...at(p))); ctx.closePath(); ctx.fillStyle = theme.water; ctx.fill();
       for (const [p, q] of [[O3, A], [O3, Bv], [O3, C], [A, Bv], [Bv, C], [C, A]]) line(ctx, [at(p), at(q)], theme.ink, 2);
       ctx.beginPath(); ctx.arc(...at(O3), 4, 0, 2 * Math.PI); ctx.fillStyle = theme.ink; ctx.fill();
-      text('the point', at(O3)[0] - 8, at(O3)[1] - 8, { align: 'right', color: theme.muted });
       const mid = (...ps) => [0, 1, 2].map(j => ps.reduce((s, p) => s + p[j], 0) / ps.length);
       const f = narrow ? 0.4 : 0.8, sloping = traction(N3);
       const faces = [[sloping, mid(A, Bv, C), theme.dye, []], ...[0, 1, 2].map(i => [T[i].map(x => -N3[i] * x), mid(O3, ...[A, Bv, C].filter((_, j) => j !== i)), theme.eddy, [4, 3]])];
       for (const [force, centre, color] of faces) faded(ctx, 1 - smooth(30, 31.5, t), () => { const a = at(centre); arrow(ctx, ...a, ...[a[0] + f * (force[0] * U[0][0] + force[1] * U[1][0] + force[2] * U[2][0]), a[1] - f * (force[0] * U[0][1] + force[1] * U[1][1] + force[2] * U[2][1])], color, 2.5, narrow ? 7 : 9); });
+      const origin = at(O3), lx = origin[0] - fs * 1.1, ly = origin[1] - fs * 2.5;
+      line(ctx, [[origin[0] - 5, origin[1] - 5], [lx + 4, ly + fs * 0.85]], theme.muted, 1);
+      text('the point', lx, ly, { align: 'right', color: theme.muted, plate: true });
       // Force polygon: the three axis faces, then the sloping face closes it.
       let y = py0;
       text('face forces ÷ area of the sloping face', px0, y, { color: theme.muted });
