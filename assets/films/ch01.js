@@ -96,7 +96,7 @@
     }
 
     const rows = [
-      re === 40 ? 'about 40 to 47' : `Re = ${re}`,
+      re === 40 ? 'Re about 40 to 47' : `Re = ${re}`,
       re === 20 ? 'steady twin eddies' : re === 26 ? 'a push dies away' : re === 40 ? 'the steady wake ends' : re === 60 ? 'the push grows' : 'the inlet stays steady',
       re >= 60 ? 'eddies leave in turn' : '',
       re === 100 ? 'the wake keeps a rhythm' : '',
@@ -117,7 +117,7 @@
   const TSTAR = (lo + hi) / 2;
   const l02 = { tstar: TSTAR, water_s: TSTAR * GAP * GAP / NU.water, air_s: TSTAR * GAP * GAP / NU.air, gap_m: GAP };
 
-  function profile(tStar, x0, yTop, x1, yBot, theme, ctx, kit) {
+  function profile(tStar, x0, yTop, x1, yBot, theme, ctx, kit, fs) {
     const pts = [];
     for (let i = 0; i <= 24; i++) {
       const s = i / 24, speed = series(s, tStar);
@@ -126,6 +126,8 @@
     kit.line(ctx, pts, theme.accent, 2);
     kit.line(ctx, [[x0, yTop], [x1, yTop]], theme.ink, 3);
     kit.line(ctx, [[x0, yBot], [x1, yBot]], theme.ink, 3);
+    kit.text(ctx, 'height, mm', x0 + 4, yTop - fs * 1.15, { px: fs, plate: true, color: theme.ink });
+    kit.text(ctx, 'speed, V/U', x1 - 4, yBot + fs * 1.55, { px: fs, plate: true, align: 'right', color: theme.ink });
   }
 
   function drawL02(ctx, t, size, theme, kit) {
@@ -135,11 +137,11 @@
     const clock = t < 23 ? l02.water_s * smooth(1, 23, t) : t < 35 ? l02.water_s : l02.air_s;
     const tStar = clock * NU.water / (GAP * GAP);
     const x0 = g.x0 + 6, x1 = g.x0 + (g.x1 - g.x0) * (both > 0.5 ? 0.46 : 0.78);
-    const yTop = g.y0 + fs, yBot = g.y1 - fs * 0.6;
+    const yTop = g.y0 + fs * 2.3, yBot = g.y1 - fs * 1.7;
     ctx.save(); ctx.globalAlpha *= 1 - both * 0.15;
     ctx.fillStyle = theme.water;
     ctx.fillRect(x0, yTop, (both > 0.5 ? g.x1 - g.x0 - 12 : x1 - x0), yBot - yTop);
-    profile(t < 35 ? tStar : l02.air_s * NU.water / (GAP * GAP), x0, yTop, x1, yBot, theme, ctx, kit);
+    profile(t < 35 ? tStar : l02.air_s * NU.water / (GAP * GAP), x0, yTop, x1, yBot, theme, ctx, kit, fs);
     if (t >= 23 && t < 36) {
       const ym = (yTop + yBot) / 2;
       line(ctx, [[x0, ym], [x0 + series(0.5, TSTAR) * (x1 - x0), ym]], theme.dye, 1.5);
@@ -151,7 +153,7 @@
       ctx.fillStyle = theme.water; ctx.globalAlpha *= 0.45;
       ctx.fillRect(ax0, yTop, ax1 - ax0, yBot - yTop);
       ctx.globalAlpha /= 0.45;
-      profile(TSTAR, ax0, yTop, ax1, yBot, theme, ctx, kit);
+      profile(TSTAR, ax0, yTop, ax1, yBot, theme, ctx, kit, fs);
       ctx.restore();
     }
     const rows = [
