@@ -511,8 +511,8 @@ Place: chapter 10, `#repeating`, lecture tag L19 13:16. Length: 54 s. Label: Con
 | Time | On screen | Caption |
 |---|---|---|
 | 0-11 | A drag experiment with many spheres, speeds and fluids. Points scatter over the plot. | Change the size, speed, density or viscosity. Each change gives a new drag value. |
-| 11-27 | A block for drag shows its units M, L and T. Blocks for density, speed and diameter join it. The units cancel one by one. | Drag has units. Combine it with density, speed and diameter until every unit cancels. |
-| 27-40 | The same happens for viscosity. | Do the same for viscosity. Only two pure numbers are left. |
+| 11-27 | A block for drag shows its dimensions M L T⁻². Blocks for density M L⁻³, speed L T⁻¹ and length L join it. The units cancel one by one. | Drag has units. Combine it with density, speed and diameter until every unit cancels. |
+| 27-40 | The same happens for viscosity, whose dimensions are M L⁻¹ T⁻¹. | Do the same for viscosity. Only two pure numbers are left. |
 | 40-54 | The scattered points move to the new axes. They form one curve. | Plot one number against the other. The scattered points fall on one curve. |
 
 **Numbers:** Exponents (−1, −2, −2) and (−1, −1, −1). The points are synthetic, and the plot says "synthetic".

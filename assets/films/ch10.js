@@ -275,8 +275,8 @@
       line(ctx, pts, theme.ink, 2);
     });
 
-    // Unit blocks. Each later block arrives and a unit letter fades.
-    const blocks = [['drag', 'M L T'], ['density', 'M L'], ['speed', 'L T'], ['diameter', 'L']];
+    // Unit blocks. Dimensions use superscripts: drag M L T⁻², density M L⁻³, speed L T⁻¹, length L.
+    const blocks = [['drag', 'M L T⁻²'], ['density', 'M L⁻³'], ['speed', 'L T⁻¹'], ['diameter', 'L']];
     const showBlocks = smooth(12, 15, t) * (1 - smooth(26, 27.5, t));
     faded(ctx, showBlocks, () => {
       const bw = (w - 2 * pad - 8) / 2, bh = fs * 3.3;
@@ -295,6 +295,17 @@
         text(b[1], x + 6, y + fs * 2.6, { color: theme.muted });
         ctx.restore();
       });
+    });
+    // Viscosity has dimensions M L⁻¹ T⁻¹. Shown while that group is built.
+    faded(ctx, smooth(28, 30, t) * (1 - smooth(37.2, 38.4, t)), () => {
+      const bw = Math.min(168, w - 2 * pad), bh = fs * 3.3, x = pad, y = plotT + 8;
+      ctx.fillStyle = theme.panel;
+      ctx.fillRect(x, y, bw, bh);
+      ctx.strokeStyle = theme.ink;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(x, y, bw, bh);
+      text('viscosity', x + 6, y + fs * 1.15);
+      text('M L⁻¹ T⁻¹', x + 6, y + fs * 2.6, { color: theme.muted });
     });
     const base = foot + fs * 1.15;
     faded(ctx, smooth(20, 23, t) * (1 - smooth(26, 27.2, t)), () => text('(−1, −2, −2)', pad, base, { bold: true }));
@@ -368,9 +379,9 @@
     });
     const base = foot + fs * 1.15;
     faded(ctx, smooth(25, 28, t) * (1 - smooth(35, 36, t)), () => {
-      text('0.020800', pad, base, { bold: true });
-      text('0.036885', pad, base + fs * 1.35, { bold: true });
-      text('1.77', w * 0.62, base, { bold: true });
+      text('A 0.020800', pad, base, { bold: true });
+      text('B 0.036885', pad, base + fs * 1.35, { bold: true });
+      text('ratio 1.77', w * 0.55, base, { bold: true });
     });
     faded(ctx, smooth(39, 42, t), () => text('new point', pad, base));
   }
