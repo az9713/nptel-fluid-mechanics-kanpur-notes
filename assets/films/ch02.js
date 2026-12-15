@@ -280,13 +280,13 @@
       note = 'weight shrinks faster';
     } else if (t < 28) {
       scale = lerp(0.62, 1, smooth(24, 25.6, t));
-      height = 'height 1 m'; diff = '4905 Pa'; note = 'this wedge, 1 m';
+      height = 'height 1 m'; diff = 'difference 4905 Pa'; note = 'this wedge, 1 m';
     } else if (t < 32) {
       scale = lerp(1, 0.62, smooth(28, 29.6, t));
-      height = 'height 1 mm'; diff = '4.905 Pa'; note = 'this wedge, 1 mm';
+      height = 'height 1 mm'; diff = 'difference 4.905 Pa'; note = 'this wedge, 1 mm';
     } else if (t < 36) {
       scale = lerp(0.62, 0.42, smooth(32, 33.6, t));
-      height = 'a point'; diff = '0 Pa'; note = 'the difference is zero';
+      height = 'a point'; diff = 'difference 0 Pa'; note = 'the difference is zero';
     } else {
       scale = 0.55; height = 'height 1 mm'; diff = ''; note = 'equal on every face';
     }
@@ -314,7 +314,7 @@
     arrow(ctx, cx, cy, cx, cy + weight, theme.dye, 2, 7);
     if (diff) {
       const yb = scene.y0 + fs * 1.15;
-      const frac = diff === '4905 Pa' ? 1 : diff === '4.905 Pa' ? 0.46 : 0.08;
+      const frac = diff.includes('4905') && !diff.includes('4.905') ? 1 : diff.includes('4.905') ? 0.46 : 0.08;
       const x0 = scene.x0 + 10;
       line(ctx, [[x0, yb], [x0 + (scene.x1 - scene.x0) * 0.42 * frac, yb]], theme.accent, 6);
     }
