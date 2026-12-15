@@ -219,3 +219,118 @@
     ],
   });
 })();
+
+/* L24. Added after L25; the film above is unchanged.
+   Stokes flow past a sphere, equation (12.6), drawn in the sphere frame. */
+(() => {
+  'use strict';
+  const textOf = (ctx, kit, theme, fs) => (s, x, y, o = {}) => kit.text(ctx, s, x, y, { px: fs, color: theme.ink, ...o });
+  function frame(ctx, w, h, fs, label, lines) {
+    ctx.font = `700 ${fs}px ${ctx.filmFont}`;
+    const top = 8 + fs * 1.7, foot = h - fs * 1.35 * lines - 8;
+    return { top, foot, pad: w < 520 ? 8 : 16 };
+  }
+
+  const R = 50e-6, RHO_S = 2500, RHO = 1000, MU = 0.1, G = 9.81;
+  const speed = (2 / 9) * (RHO_S - RHO) * G * R * R / MU;
+  const l24 = { settling_m_s: speed, settling_mm_s: speed * 1000, pressure_share: 1 / 3, shear_share: 2 / 3, radius_m: R, viscosity: MU };
+
+  function field(x, y) {
+    const r = Math.hypot(x, y);
+    if (r < 1.04) return [0, 0];
+    const ct = x / r, st = y / r, ri = 1 / r;
+    const A = 1 - 1.5 * ri + 0.5 * ri ** 3;
+    const B = 1 - 0.75 * ri - 0.25 * ri ** 3;
+    const vr = ct * A, vt = -st * B;
+    return [vr * ct - vt * st, vr * st + vt * ct];
+  }
+  function trace(y0) {
+    const pts = [];
+    let x = -3.1, y = y0;
+    for (let n = 0; n < 90 && x < 3.2; n++) {
+      pts.push([x, y]);
+      const [vx, vy] = field(x, y);
+      const sp = Math.hypot(vx, vy) || 1;
+      x += 0.09 * vx / sp;
+      y += 0.09 * vy / sp;
+    }
+    return pts;
+  }
+  const lines = [0.45, 1.05, 1.8].flatMap(y => [trace(y), trace(-y)]);
+
+  function drawL24(ctx, t, size, theme, kit) {
+    const { w, h, fs } = size, { smooth, faded, line, arrow } = kit;
+    const text = textOf(ctx, kit, theme, fs);
+    const { top, foot, pad } = frame(ctx, w, h, fs, 'Exact', 2);
+    const bandT = top + 4, bandB = foot - 8;
+    const cx = pad + (w - 2 * pad) * 0.5, cy = (bandT + bandB) / 2;
+    const scale = Math.min((w - 2 * pad) / 7.2, (bandB - bandT) / 5.2);
+    const map = (x, y) => [cx + x * scale, cy - y * scale];
+    const sphere = smooth(0, 2, t);
+    const lab = smooth(12, 16, t) * (1 - smooth(24, 26, t));
+    const back = smooth(26, 29, t);
+    faded(ctx, sphere * (1 - lab) + back, () => {
+      lines.forEach(pts => line(ctx, pts.map(p => map(p[0], p[1])), theme.ink, 1.5));
+      ctx.fillStyle = theme.eddy;
+      ctx.beginPath();
+      ctx.arc(cx, cy, scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = theme.ink;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    });
+    // Laboratory: the sphere falls once and drags fluid downward. Far away the fluid is still.
+    const fall = smooth(13, 23, t);
+    faded(ctx, lab, () => {
+      const sy = bandT + 18 + fall * Math.max(20, bandB - bandT - 90);
+      ctx.fillStyle = theme.eddy;
+      ctx.beginPath();
+      ctx.arc(cx, sy, scale * 0.55, 0, Math.PI * 2);
+      ctx.fill();
+      [[0, 14, 3], [-14, 22, 2], [14, 22, 2]].forEach(([dx, dy, width]) => {
+        arrow(ctx, cx + dx, sy + dy, cx + dx, sy + dy + 12, theme.dye, width, 6);
+      });
+    });
+    faded(ctx, smooth(26, 29, t) * (1 - smooth(37, 38.5, t)), () => {
+      arrow(ctx, cx - scale - 28, cy, cx - scale - 4, cy, theme.ink, 3, 8);
+      arrow(ctx, cx + scale + 16, cy, cx + scale + 4, cy, theme.ink, 2, 7);
+      arrow(ctx, cx, cy - scale - 4, cx + 18, cy - scale - 4, theme.dye, 2, 6);
+      arrow(ctx, cx, cy + scale + 4, cx + 18, cy + scale + 4, theme.dye, 2, 6);
+    });
+    // One dot returns along the upper streamline. One pass, backward.
+    faded(ctx, smooth(39, 42, t), () => {
+      const path = lines[0];
+      const u = 1 - smooth(39, 49, t);
+      const i = Math.min(path.length - 1, Math.floor(u * (path.length - 1)));
+      const [x, y] = map(path[i][0], path[i][1]);
+      ctx.fillStyle = theme.dye;
+      ctx.beginPath();
+      ctx.arc(x, y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    const base = foot + fs * 1.15;
+    faded(ctx, smooth(2, 4, t) * (1 - smooth(10, 11, t)), () => text('0.08175 mm/s', pad, base, { bold: true }));
+    faded(ctx, smooth(27, 29, t) * (1 - smooth(36.5, 37.6, t)), () => {
+      text('1/3', pad, base, { bold: true });
+      text('2/3', w / 2, base, { bold: true });
+    });
+  }
+
+  (window.FluidFilmData ||= []).push({
+    id: 'L24', section: 'sphere-field', title: 'A small sphere moves the fluid far away',
+    question: 'What does flow look like when inertia does not matter?',
+    label: 'Exact', seconds: 50, numbers: l24, draw: drawL24,
+    beats: [
+      { from: 0, to: 11, still: 8, caption: 'When a tiny sphere settles, viscosity controls everything. The flow in front mirrors the flow behind.' },
+      { from: 11, to: 25, still: 20, caption: 'Now stand still and watch. The sphere drags fluid with it, even far away.' },
+      { from: 25, to: 38, still: 33, caption: 'Two forces hold it back: pressure gives one third of the drag, and shear gives two thirds.' },
+      { from: 38, to: 50, still: 47, caption: 'Without inertia, the flow has no memory. Reverse the motion, and each particle returns.' },
+    ],
+    notes: [
+      'Exact. Equation (12.6) in the sphere frame, drawn for flow from left to right: the radial and tangential speeds of Stokes flow. The streamlines are traced from that velocity. They are symmetric in front and behind because the equation is linear and has no inertia.',
+      'Settling speed of the chapter example: radius 50 µm, sphere density 2500 kg/m³, fluid density 1000 kg/m³, viscosity 0.10 Pa·s, g = 9.81 m/s². U = (2/9)(ρs − ρ)gR²/μ = 0.08175 mm/s. The Reynolds number is far below one.',
+      'Of the drag 6πμRU, the pressure part 2πμRU is one third and the shear part 4πμRU is two thirds. The last beat runs the same streamline backward. That return is a property of the linear Stokes equation; the storyboard asks for it to be confirmed in review.',
+    ],
+    sources: ['Chapter 12, equation (12.6) and the Stokes drag split in that section.'],
+  });
+})();
