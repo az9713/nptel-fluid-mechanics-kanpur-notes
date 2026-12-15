@@ -93,7 +93,7 @@
       text(`inflow ${(QIN * 1000).toFixed(2)} L/s > outflow ${(QOUT * 1000).toFixed(2)} L/s`, ix, y + step);
       text(`rise = ${((QIN - QOUT) * 1000).toFixed(2)} L/s ÷ ${AREA.toFixed(2)} m²`, ix, y + 2 * step);
       text(`${sci(RISE)} m/s`, ix, y + 3.4 * step, { px: fs * 1.5, bold: true });
-      text(`level ${(1 + RISE * flow).toFixed(2)} m`, ix, y + 4.6 * step, { color: theme.muted });
+      text(`level up ${(RISE * flow).toFixed(2)} m since the start`, ix, y + 4.6 * step, { color: theme.muted });
     });
   }
 
@@ -110,7 +110,7 @@
     ],
     notes: [
       'The tank of the chapter: 5 m across, fed at 3 m/s through a pipe 10 cm across and drained at 2 m/s through a pipe 6 cm across. Inflow 23.56 L/s, outflow 5.65 L/s, so the level rises at 9.12×10⁻⁴ m/s (equations 4.3 to 4.5 with the mass of the water as the property).',
-      'The pipes and the slabs are drawn larger than the tank scale. The slab at each port is as long as the speed times the time step. In the last part, time is compressed: one second of film shows 100 s of filling.',
+      'The pipes and the slabs are drawn larger than the tank scale. The chapter gives no tank height and no starting level: the picture draws the tank 3 m high with the water 1 m deep at the start, and the film reports only the rise. The slab at each port is as long as the speed times the time step. In the last part, time is compressed: one second of film shows 100 s of filling.',
     ],
   });
 
