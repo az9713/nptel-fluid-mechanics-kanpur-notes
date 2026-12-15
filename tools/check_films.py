@@ -17,14 +17,22 @@ from playwright.sync_api import sync_playwright
 from build_book import ROOT, digest, original_body, read
 
 PILOT = {'L05', 'L22'}
+PHASE2 = PILOT | {'L03', 'X03', 'X05', 'L06', 'L07', 'L08', 'L20', 'L25', 'L26', 'X26', 'L27', 'L28', 'L29', 'L31', 'L32', 'X32'}
 # Text that a film must show in each beat. Each string must also be in the storyboard of the plan.
 SHOWN = {
     'L05': [[], [], [], [], ['0.995', '15.915', '13.19', '50661']],
     'L22': [['250'], ['500', '1000', '1200', '1800'], ['1800'], ['1900', '2300', '2040'],
             ['4000', '0.0160', '0.0398', '2.49'], ['12,800', '100,000', 'quiet tank', 'Pfenniger 1961']],
+    'L03': [[], ['0.001 Pa', '1 mm', '6.0'], ['0.1 mm', '602', '6.0×10⁴'], []],
+    'X03': [['−120', '−80', '30'], [], [], ['−100', '36.06', '−63.94', '−136.06']],
+    'X05': [[], [], ['(5, 0)'], ['(3.54, 3.54)'], ['(8.54, 3.54)']],
+    'L06': [['(1, 1)', '√2'], ['1.65'], ['28.6°'], ['−0.05 s⁻¹', '−0.10 s⁻¹'], []],
+    'L07': [['3 m/s', '10 cm', '2 m/s', '6 cm', '5 m'], [], [], [], ['9.12×10⁻⁴']],
+    'L08': [[], ['0.4', '−0.300'], ['850', '998'], ['2.96', '552 s'], []],
 }
 # Labels that the storyboard requires, with the film times at which they must be visible.
-ALWAYS = {'L05': [('slow motion', 0, 68)], 'L22': [('time is compressed', 55, 110), ('view moves with the mean flow', 79.5, 95)]}
+ALWAYS = {'L05': [('slow motion', 0, 68)], 'X05': [('flow time', 0, 62)], 'L06': [('shear rate 0.1', 0, 66)],
+          'L07': [('time compressed', 59, 70)], 'L08': [('time compressed', 43, 56)], 'L22': [('time is compressed', 55, 110), ('view moves with the mean flow', 79.5, 95)]}
 
 # Record each text that a film draws: string, size, opacity and box in CSS pixels.
 RECORD = '''(() => {
@@ -98,8 +106,66 @@ def check_numbers(fid, numbers):
             if abs(numbers[key] - want) > tolerance:
                 bad.append(f'number {key}: film {numbers[key]}, plan {want}')
         return bad
+    if fid == 'L03':   # torque (T_xy - T_yx) s^2 over the moment of inertia rho s^2 (s^2 + s^2) / 12 (chapter 2)
+        mine = [1e-3 * s * s / (996.556 * s * s * 2 * s * s / 12) for s in (1e-3, 1e-4, 1e-5)]
+        want = [6.0, 602, 6.0e4]
+        return [f'angular acceleration at {s} m: film {a}, check {m}, plan {p}' for s, a, m, p in zip(numbers['sides'], numbers['accelerations'], mine, want)
+                if abs(a - m) > 1e-9 * m or float(f'{m:.2g}' if p != 602 else f'{m:.0f}') != p]
+    if fid == 'X03':   # principal stresses of the 2 x 2 state from the quadratic, and (2.6) for the chapter's check
+        a, b, c = -120, -80, 30
+        root = math.sqrt((a - b) ** 2 + 4 * c * c) / 2
+        mine = {'centre': (a + b) / 2, 'radius': root, 'shear_free': sorted([(a + b) / 2 + root, (a + b) / 2 - root], reverse=True)}
+        want = {'centre': -100, 'radius': 36.06, 'shear_free': [-63.94, -136.06]}
+        bad = [f'number {k}: film {numbers[k]}, check {mine[k]}, plan {want[k]}' for k in want
+               if any(abs(x - y) > 1e-9 or round(y, 2) != z for x, y, z in zip(*[[v] if not isinstance(v, list) else v for v in (sorted(numbers[k], reverse=True) if k == 'shear_free' else numbers[k], mine[k], want[k])]))]
+        rows, n = [(-120, 30, 0), (30, -80, 10), (0, 10, -100)], (1 / 3, 2 / 3, 2 / 3)
+        t = [sum(n[i] * rows[i][j] for i in range(3)) for j in range(3)]
+        if [round(x, 2) for x in numbers['sloping_traction']] != [round(x, 2) for x in t] or [round(x, 2) for x in t] != [-20, -36.67, -60] or max(map(abs, numbers['face_sum'])) > 1e-9:
+            bad.append(f'sloping traction {numbers["sloping_traction"]}, check {t}')
+        return bad
+    if fid == 'X05':   # step each puff through the wind (3.17) with small Euler steps
+        def where(t0, end, dt=1e-3):
+            x = y = 0.0
+            for i in range(round((end - t0) / dt)):
+                u, v = (1, 0) if t0 + (i + 0.5) * dt <= 5 else (math.sqrt(0.5), math.sqrt(0.5))
+                x, y = x + u * dt, y + v * dt
+            return [round(x, 2), round(y, 2)]
+        mine = {'first_puff_10': where(0, 10), 'path_bend': where(0, 5), 'streak_bend': where(5, 10)}
+        want = {'first_puff_10': [8.54, 3.54], 'path_bend': [5, 0], 'streak_bend': [3.54, 3.54]}
+        return [f'number {k}: film {numbers[k]}, check {mine[k]}, plan {want[k]}' for k in want
+                if [round(v, 2) for v in numbers[k]] != mine[k] or mine[k] != want[k]]
+    if fid == 'L06':   # Runge-Kutta steps of dX/dt = A X for 10 s, for the three velocity gradients
+        def run(a, p, steps=2000):
+            dt, (x, y) = 10 / steps, p
+            f = lambda x, y: (a[0][0] * x + a[0][1] * y, a[1][0] * x + a[1][1] * y)
+            for _ in range(steps):
+                k1 = f(x, y); k2 = f(x + dt / 2 * k1[0], y + dt / 2 * k1[1]); k3 = f(x + dt / 2 * k2[0], y + dt / 2 * k2[1]); k4 = f(x + dt * k3[0], y + dt * k3[1])
+                x, y = x + dt / 6 * (k1[0] + 2 * k2[0] + 2 * k3[0] + k4[0]), y + dt / 6 * (k1[1] + 2 * k2[1] + 2 * k3[1] + k4[1])
+            return x, y
+        edge = run([[0, 0.1], [0, 0]], (0, 1))
+        stretch = math.hypot(*run([[0, 0.05], [0.05, 0]], (1, 1))) / math.sqrt(2)
+        turn = -math.degrees(math.atan2(*reversed(run([[0, 0.05], [-0.05, 0]], (1, 0)))))
+        mine = {'edge': edge[0], 'stretch': stretch, 'turn_deg': turn, 'rotation_rate': -0.05, 'vorticity': -0.10}
+        want = {'edge': 1.0, 'stretch': 1.65, 'turn_deg': 28.6, 'rotation_rate': -0.05, 'vorticity': -0.10}
+        places = {'edge': 2, 'stretch': 2, 'turn_deg': 1, 'rotation_rate': 2, 'vorticity': 2}
+        return [f'number {k}: film {numbers[k]}, check {mine[k]}, plan {want[k]}' for k in want
+                if abs(numbers[k] - mine[k]) > 1e-6 or round(mine[k], places[k]) != want[k]]
+    if fid == 'L07':   # mass balance of the chapter's tank with rho = 1000 kg/m^3
+        rho, m_in, m_out = 1000, 1000 * 3 * math.pi * 0.1 ** 2 / 4, 1000 * 2 * math.pi * 0.06 ** 2 / 4
+        rise = (m_in - m_out) / (rho * math.pi * 5 ** 2 / 4)
+        return [f'rise: film {numbers["rise"]}, check {rise}, plan 9.12e-4'] if abs(numbers['rise'] - rise) > 1e-12 or round(rise, 6) != 9.12e-4 else []
+    if fid == 'L08':   # finite differences for panel 1; the tank of the chapter's lead for panel 3
+        V, rho, d = (lambda x: 2 * (1 + x / 5)), (lambda x: 1.2 / (1 + x / 5)), 1e-5
+        div, rate = (V(3 + d) - V(3 - d)) / (2 * d), V(3) * (rho(3 + d) - rho(3 - d)) / (2 * d)
+        r1, r2 = 1.013e5 / (287 * 300), 3e5 / (287 * 300)
+        fill = (r2 - r1) * (math.pi / 6) / (r2 * 2 * math.pi * 0.01 ** 2)
+        bad = []
+        for key, film, mine, want, places in (('divergence', numbers['divergence'], div, 0.4, 1), ('material_rate_x3', numbers['material_rate_x3'], rate, -0.300, 3),
+                                              ('ratio', numbers['ratio'], r2 / r1, 2.96, 2), ('fill_s', numbers['fill_s'], fill, 552, 0)):
+            if abs(film - mine) > 1e-6 * max(1, abs(mine)) or round(mine, places) != want:
+                bad.append(f'number {key}: film {film}, check {mine}, plan {want}')
+        return bad + ([f'densities {numbers["light"]}, {numbers["dense"]}'] if (numbers['light'], numbers['dense']) != (850, 998) else [])
     return ['no number check is written for this film']
-
 
 def text_problems(texts, width, height):
     """Text that is too small, has raw TeX, is cut off, or is on top of other text."""
@@ -407,14 +473,21 @@ PAGE_STATE = '''() => {
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--phase', choices=('pilot', 'all'), default='pilot', help='pilot: L05 and L22. all: the 38 films of the map')
+    parser.add_argument('--phase', choices=('pilot', '2', 'all'), default='pilot',
+                        help='pilot: L05 and L22. 2: the pilot and the 16 films of phase 2. all: the 38 films of the map')
+    parser.add_argument('--only', help='comma-separated film IDs: check only these films of the phase (a partial run)')
     parser.add_argument('--font', help='use this font on the pictures, to test the layout on other systems')
     args = parser.parse_args()
     plans = parse_plan()
     failures = []
     if len(plans) != 38 or any(not p['beats'] for p in plans.values()):
         failures.append(f'plan: {len(plans)} films were read, expected 38')
-    wanted = {k: v for k, v in plans.items() if args.phase == 'all' or k in PILOT}
+    wanted = {k: v for k, v in plans.items() if args.phase == 'all' or k in {'pilot': PILOT, '2': PHASE2}[args.phase]}
+    if args.only:
+        only = set(args.only.split(','))
+        if only - set(wanted):
+            parser.error(f'not films of phase {args.phase}: {sorted(only - set(wanted))}')
+        wanted = {k: v for k, v in wanted.items() if k in only}
 
     chapters = sorted(ROOT.glob('chapter-[0-9][0-9]-*.html'))
     sources = accepted_bodies()
@@ -464,6 +537,8 @@ def main():
                 where = f'{path.name[:10]} at {width} px'
                 page = open_page(path, width, where)
                 found = page.evaluate(PAGE_STATE)
+                # A film of the map that is outside this run (a later phase, or not in --only) is checked by that run.
+                found['films'] = [f for f in found['films'] if f[0] in wanted or f[0] not in plans]
                 if sorted(map(tuple, found['films'])) != sorted((k, v['section']) for k, v in films.items()):
                     failures.append(f'{where}: films {found["films"]}, expected {sorted((k, v["section"]) for k, v in films.items())}')
                 if found['raw'] or found['overflow']:
@@ -503,7 +578,7 @@ def main():
     failures = list(dict.fromkeys(failures))
     for line in failures:
         print('FAIL', line.encode('ascii', 'backslashreplace').decode())
-    print(f'Films ({args.phase}): {", ".join(wanted)}. ' + (f'FAILED, {len(failures)} problems.' if failures else 'All checks passed.'))
+    print(f'Films ({args.phase}{", only " + args.only if args.only else ""}): {", ".join(wanted)}. ' + (f'FAILED, {len(failures)} problems.' if failures else 'All checks passed.'))
     return 1 if failures else 0
 
 
