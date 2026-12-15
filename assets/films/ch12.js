@@ -122,7 +122,10 @@
       ctx.beginPath(); ctx.arc(mx, my, r, 0, 2 * Math.PI); ctx.strokeStyle = theme.ink; ctx.lineWidth = 2.5; ctx.stroke();
       line(ctx, [[mx - r * 0.72, my - r * 0.72], [mx - r * 1.35, my - r * 1.35]], theme.ink, 4);
     });
-    faded(ctx, 1 - smooth(24.5, 25.2, t), () => text('slow layer', pad, viewLabel + fs * 1.4, { bold: true, plate: true }));
+    faded(ctx, 1 - smooth(24.5, 25.2, t), () => {
+      const x = 0.42, yEdge = ETA99 * Math.sqrt(x / Re);
+      text('slow layer', X(x), Y(yEdge) - fs * 1.15, { align: 'center', bold: true, plate: true });
+    });
 
     /* ---------- profile graph at x = L ---------- */
     const s = smooth(27, 35, t);                                     // 0: y/L, 1: y/δ with δ = L/√Re

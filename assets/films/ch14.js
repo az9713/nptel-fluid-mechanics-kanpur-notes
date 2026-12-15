@@ -242,8 +242,8 @@
         if (plus) line(ctx, [[X(sx), Y(0) - 3.5], [X(sx), Y(0) + 3.5]], theme.ink, 2);
       }
       faded(ctx, 1 - smooth(10.5, 11.5, t), () => {
-        text('source +q', pad, fs * 1.25, { bold: true });
-        text('sink −q', pad + fs * 8.2, fs * 1.25, { bold: true });   // left of the evidence badge, which owns the top right
+        text('source +q', X(-a) - 12, Y(0) + fs * 0.35, { align: 'right', bold: true, plate: true });
+        text('sink −q', X(a) + 12, Y(0) + fs * 0.35, { align: 'left', bold: true, plate: true });
       });
       // the probe point (2, 1): the name sits off the streamline, with a leader that stops short of the words
       faded(ctx, smooth(23.5, 24.5, t), () => {
@@ -258,19 +258,27 @@
     const x0 = narrow ? pad : X(EX) + 24, rs = narrow ? fs * 1.45 : fs * 1.7;
     let y = narrow ? fy + EY * S + fs * 1.3 : 0.1 * h;
     const fixed = t >= 22.6;
+    const longHead = 'Fixed moment: m = qa/π = 1 m³/s';
+    ctx.font = `700 ${fs}px ${ctx.filmFont}`;
+    const headRoom = (narrow ? w - pad : w - pad) - x0;
+    const splitHead = fixed && ctx.measureText(longHead).width > headRoom - 4;
+    const extra = splitHead ? rs * 0.95 : 0;
     faded(ctx, 1 - during(22.2, 23.2, t, 0.4), () => {
-      text(fixed ? 'Fixed moment: m = qa/π = 1 m³/s' : t < 10.5 ? 'A source and a sink' : 'Fixed strength q', x0, y, { bold: true });
-      text(`a = ${fmt(a, 3)} m (half the distance)`, x0, y + rs);
-      text(`q = ${fmt(fixed ? q : Q1, 3)} m²/s`, x0, y + 2 * rs);
-      text(`moment 2aq = ${fmt(2 * a * (fixed ? q : Q1), 3)} m³/s`, x0, y + 3 * rs);
+      if (splitHead) {
+        text('Fixed moment', x0, y, { bold: true });
+        text('m = qa/π = 1 m³/s', x0, y + extra, { bold: true });
+      } else text(fixed ? longHead : t < 10.5 ? 'A source and a sink' : 'Fixed strength q', x0, y, { bold: true });
+      text(`a = ${fmt(a, 3)} m (half the distance)`, x0, y + rs + extra);
+      text(`q = ${fmt(fixed ? q : Q1, 3)} m²/s`, x0, y + 2 * rs + extra);
+      text(`moment 2aq = ${fmt(2 * a * (fixed ? q : Q1), 3)} m³/s`, x0, y + 3 * rs + extra);
       const [u, v] = pair(fixed ? q : Q1, a, ...PROBE);
-      faded(ctx, smooth(11, 12, t), () => text(`speed at (2, 1): ${fmt(Math.hypot(u, v), 3)} m/s`, x0, y + 4 * rs));
+      faded(ctx, smooth(11, 12, t), () => text(`speed at (2, 1): ${fmt(Math.hypot(u, v), 3)} m/s`, x0, y + 4 * rs + extra));
     });
-    faded(ctx, during(30.5, 37.8, t, 0.4), () => text('dashed: doublet circles (14.20)', x0, y + 5.2 * rs, { color: theme.muted }));
-    faded(ctx, during(19.5, 22.2, t, 0.4), () => text('the flow has gone', x0, y + 5.2 * rs, { bold: true }));
+    faded(ctx, during(30.5, 37.8, t, 0.4), () => text('dashed: doublet circles (14.20)', x0, y + 5.2 * rs + extra, { color: theme.muted }));
+    faded(ctx, during(19.5, 22.2, t, 0.4), () => text('the flow has gone', x0, y + 5.2 * rs + extra, { bold: true }));
     // Beat 4: the error meter, |V_pair − V_doublet| / |V_doublet| at (2, 1)
     faded(ctx, smooth(38.4, 39, t), () => {
-      const top = y + 5.2 * rs, width = narrow ? w - 2 * pad : w - pad - x0;
+      const top = y + 5.2 * rs + extra, width = narrow ? w - 2 * pad : w - pad - x0;
       text(`error at (2, 1) now: ${fmt(error(a), 6)}`, x0, top, { bold: true });
       ROWS.forEach((at, i) => faded(ctx, smooth(at - 0.4, at, t), () => {
         const yy = top + rs * (1.15 + i), e = numbers.errors[i];

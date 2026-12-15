@@ -148,7 +148,8 @@
       text(`time in the nozzle: ${numbers.transit_ms.toFixed(2)} ms`, w / 2, y2 + fs * 0.1, { align: 'center', bold: true });
       text(`exit acceleration: ${numbers.exit_acceleration.toFixed(0)} m/s²`, w / 2, y3, { align: 'center', bold: true });
     });
-    text('16 mm', px(0) + fs * 0.4, yc + wall(0) - fs * 0.25, { plate: true });
+    // Above the travelling dial, so the inlet wall stays visible and the drop's leader misses the words.
+    text('16 mm', pad + 2, yMoving - radius - fs * 0.35, { color: theme.muted });
   }
 
   (window.FluidFilmData ||= []).push({
@@ -193,11 +194,9 @@
     text('shown at half speed', pad, fs * 2.8, { color: theme.muted });
     // the wind now: short arrows on a grid
     faded(ctx, 0.35 + 0.65 * smooth(48, 49, t), () => {
-      const v = wind(s), L = m * 0.7, here = P(puff(0, s));
-      const keep = [here, [here[0], here[1] - fs * 2.2], [X(5), Y(0) - fs], [X(3.54), Y(3.54) - fs], [X(8.54) - fs, Y(3.54) - fs]];
+      const v = wind(s), L = m * 0.7;
       for (let gx = 1; gx <= 9; gx += 2) for (let gy = 0.6; gy <= 4.2; gy += 1.8) {
         const [x, y] = P([gx, gy]);
-        if (keep.some(([lx, ly]) => Math.hypot(x - lx, y - ly) < fs * 2.6)) continue;
         arrow(ctx, x - v[0] * L / 2, y + v[1] * L / 2, x + v[0] * L / 2, y - v[1] * L / 2, theme.muted, 1.5, 6);
       }
     });
@@ -249,8 +248,8 @@
       text(words, kx + fs * 2.6, y);
     });
     faded(ctx, during(0.5, 20, t), () => {
-      text(s < TURN ? 'steady wind along x' : 'the wind is at 45° now', kx, ky);
-      faded(ctx, smooth(10.5, 11.2, t), () => text('every puff turns at once', kx, ky + step));
+      text(s < TURN ? 'steady wind along x' : 'the wind is at 45° now', kx, ky, { plate: true });
+      faded(ctx, smooth(10.5, 11.2, t), () => text('every puff turns at once', kx, ky + step, { plate: true }));
     });
     key(0, 20, [], theme.dye, 4, KEYS[0]);
     key(1, 34, [8, 5], theme.ink, 2.5, KEYS[1]);

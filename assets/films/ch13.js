@@ -57,10 +57,15 @@
     /* the scenes: rigid 0-12 s, free vortex 12-27 s, shear 27-41 s, all three 41-52 s */
     const fadeA = 1 - smooth(11.4, 12.2, t), fadeB = smooth(12, 12.8, t) * (1 - smooth(26.4, 27.2, t));
     const fadeC = smooth(27, 27.8, t) * (1 - smooth(40.4, 41.2, t)), fadeD = smooth(41, 41.8, t);
-    const big = narrow ? { cx: w / 2, cy: 6 + Math.min(0.44 * w, 0.3 * h), R: Math.min(0.44 * w, 0.3 * h) }
-      : { cx: 0.25 * w, cy: 0.5 * h, R: Math.min(0.45 * h, 0.23 * w) };
-    const col = narrow ? { x: pad, y: big.cy + big.R + fs * 1.4 } : { x: 0.52 * w, y: 0.2 * h };
-    const step = narrow ? Math.min(fs * 1.45, (h - 8 - col.y) / 7) : fs * 1.75;
+    ctx.font = `700 ${fs}px ${ctx.filmFont}`;
+    const tall = ctx.measureText('Mg²');
+    const ascent = tall.actualBoundingBoxAscent || fs * 0.92, descent = tall.actualBoundingBoxDescent || fs * 0.28;
+    const step = Math.max(fs * (narrow ? 1.55 : 1.75), ascent + descent + 5);
+    const maxR = narrow ? Math.min(0.44 * w, 0.3 * h) : Math.min(0.45 * h, 0.23 * w);
+    const fitR = (h - 12 - fs * 1.15 - 8 * step - descent) / 2;
+    const R = narrow ? Math.max(56, Math.min(maxR, fitR)) : maxR;
+    const big = narrow ? { cx: w / 2, cy: 6 + R, R } : { cx: 0.25 * w, cy: 0.5 * h, R };
+    const col = narrow ? { x: pad, y: big.cy + big.R + fs * 1.15 + step } : { x: 0.52 * w, y: 0.2 * h };
 
     // A circular flow in a view: water disc, path, tracers, and the excluded centre of the free vortex.
     const circleFlow = (v, kind, time, tracers) => {
