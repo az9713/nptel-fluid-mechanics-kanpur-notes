@@ -297,9 +297,10 @@
     const scale = Math.min((w - 2 * pad) / 7.2, (bandB - bandT) / 5.2);
     const map = (x, y) => [cx + x * scale, cy - y * scale];
     const sphere = smooth(0, 2, t);
-    // The laboratory picture starts only after the sphere-frame picture is gone, and leaves before it returns.
+    // The laboratory picture starts only after the sphere-frame picture is gone.
+    // The sphere-frame picture returns after that and stays through the last beat.
     const lab = smooth(13.0, 14.0, t) * (1 - smooth(23.6, 24.6, t));
-    const back = smooth(25.4, 26.6, t) * (1 - smooth(37.2, 38.4, t));
+    const back = smooth(25.4, 26.6, t);
     const sphereFrame = sphere * (1 - smooth(11.6, 12.6, t)) + back;
     faded(ctx, sphereFrame, () => {
       lines.forEach(pts => line(ctx, pts.map(p => map(p[0], p[1])), theme.ink, 1.5));
