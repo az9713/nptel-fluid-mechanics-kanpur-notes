@@ -69,6 +69,7 @@ RECORD = '''(() => {
   window.__frame = (id, t) => { window.__texts = []; FluidFilms.seek(id, t); return window.__texts; };
   window.__pixels = id => document.querySelector(`#film-${id} .film-live canvas`).toDataURL();
   // Compare the picture with its labels removed. A stroke or a hard edge inside a label box is a line on text.
+  // Four odd pixels catch a thin tick. The old count of eight missed a five-pixel tick through "x = L".
   window.__lineHits = id => {
     const canvas = document.querySelector(`#film-${id} .film-live canvas`);
     const texts = window.__texts.filter(x => x.alpha > 0.5 && String(x.s).trim());
@@ -92,7 +93,7 @@ RECORD = '''(() => {
       const sorted = lum.slice().sort((a, b) => a - b), med = sorted[sorted.length >> 1];
       let odd = 0;
       for (const v of lum) if (Math.abs(v - med) >= 26) odd++;
-      if (odd >= 8) hits.push(box.s);
+      if (odd >= 4) hits.push(box.s);
     }
     return hits;
   };
@@ -1245,14 +1246,15 @@ def check_film(page, fid, plan, fail):
             texts = page.evaluate('([i, t]) => __frame(i, t)', [fid, t])
             problems |= text_problems(texts, w, h)
             for label in page.evaluate('i => __lineHits(i)', fid):
+                # Every film in the run fails on a crossed label. The only skip is a named label, not a film.
+                if (fid, label) in LINE_EXEMPT:
+                    continue
                 key = (fid, w, bool(large), label)
                 if key in LINE_SEEN:
                     continue
                 LINE_SEEN.add(key)
                 LINE_FLAGS.append({'id': fid, 'width': w, 'large': bool(large), 't': t, 'label': label})
-                # Batch A must clear every label. Phase 2 overlaps are reported and left for a later batch.
-                if fid in BATCH_A:
-                    problems.add(f'a line crosses the label {label!r}')
+                problems.add(f'a line crosses the label {label!r}')
             clear = [x['s'] for x in texts if x['alpha'] > 0.5]
             if film['label'] not in clear:
                 problems.add('the evidence label is not visible')
@@ -1488,7 +1490,11 @@ PAGE_STATE = '''() => {
 }'''
 
 
-# Labels a drawn line crosses. Phase 2 films are listed and do not fail this batch.
+# A line through a label fails the run for every film the checker covers. There is no film list and no batch list.
+# A named label may be exempt, with the reason on that label alone.
+LINE_EXEMPT = {
+    ('L22', 'ρ'): 'highlight rectangle drawn around the symbol, not a stroke through the letter',
+}
 LINE_FLAGS = []
 LINE_SEEN = set()
 
@@ -1624,7 +1630,7 @@ def main():
         (Path(args.flash_log) / 'flash_summary.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
     flagged = sorted({item['id'] for item in LINE_FLAGS})
     if LINE_FLAGS:
-        print('Line-on-label flags (phase 2 films are reported and do not fail this batch):')
+        print('Line-on-label failures:')
         for item in LINE_FLAGS:
             text = item['label'].encode('ascii', 'backslashreplace').decode()
             print(f"  {item['id']} at {item['width']} px{', large text' if item['large'] else ''}, {item['t']} s: {text}")
