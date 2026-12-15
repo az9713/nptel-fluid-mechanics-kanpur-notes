@@ -258,6 +258,36 @@
   }
   const lines = [0.45, 1.05, 1.8].flatMap(y => [trace(y), trace(-y)]);
 
+  // Laboratory streamlines of the Stokes streamfunction
+  // ψ/(U R²) = (3/4) sin²θ (ρ − 1/(3ρ)), θ from the direction of motion, ρ = r/R.
+  // The velocity below is that streamfunction. Steps are short, so the curves stay smooth.
+  function labVel(x, y) {
+    const r = Math.hypot(x, y);
+    if (r < 1.04) return null;
+    const rx = x / r, ry = y / r, a = 0.75 / r, b = 0.25 / (r * r * r), ur = ry;
+    return [a * ur * rx + b * (-3 * ur * rx), a * (1 + ur * ry) + b * (1 - 3 * ur * ry)];
+  }
+  function labWalk(x, y) {
+    const pts = [];
+    const ds = 0.03;
+    for (let n = 0; n < 520; n++) {
+      const v = labVel(x, y);
+      if (!v) break;
+      const sp = Math.hypot(v[0], v[1]);
+      if (sp < 1e-4) break;
+      const hx = x + ds * 0.5 * v[0] / sp, hy = y + ds * 0.5 * v[1] / sp;
+      const v2 = labVel(hx, hy);
+      if (!v2) break;
+      const sp2 = Math.hypot(v2[0], v2[1]) || 1e-6;
+      x += ds * v2[0] / sp2;
+      y += ds * v2[1] / sp2;
+      if (Math.abs(x) > 6.4 || Math.abs(y) > 6.4) break;
+      pts.push([x, y]);
+    }
+    return pts;
+  }
+  const labLines = [0.62, 1.15, 1.75, 2.45, 3.3].flatMap(x0 => [labWalk(x0, -4.4), labWalk(-x0, -4.4)]);
+
   function drawL24(ctx, t, size, theme, kit) {
     const { w, h, fs } = size, { smooth, faded, line, arrow } = kit;
     const text = textOf(ctx, kit, theme, fs);
@@ -267,9 +297,11 @@
     const scale = Math.min((w - 2 * pad) / 7.2, (bandB - bandT) / 5.2);
     const map = (x, y) => [cx + x * scale, cy - y * scale];
     const sphere = smooth(0, 2, t);
-    const lab = smooth(12, 16, t) * (1 - smooth(24, 26, t));
-    const back = smooth(26, 29, t);
-    faded(ctx, sphere * (1 - lab) + back, () => {
+    // The laboratory picture starts only after the sphere-frame picture is gone, and leaves before it returns.
+    const lab = smooth(13.0, 14.0, t) * (1 - smooth(23.6, 24.6, t));
+    const back = smooth(25.4, 26.6, t) * (1 - smooth(37.2, 38.4, t));
+    const sphereFrame = sphere * (1 - smooth(11.6, 12.6, t)) + back;
+    faded(ctx, sphereFrame, () => {
       lines.forEach(pts => line(ctx, pts.map(p => map(p[0], p[1])), theme.ink, 1.5));
       ctx.fillStyle = theme.eddy;
       ctx.beginPath();
@@ -279,50 +311,23 @@
       ctx.lineWidth = 1.5;
       ctx.stroke();
     });
-    // Laboratory: the sphere falls and drags dye. The drag is the Stokes field and decays with distance.
-    const fall = smooth(13, 23, t);
+    // Laboratory: one sphere, and the Stokes streamlines that travel with it. The bend dies out with distance.
+    const fall = smooth(14.2, 23.2, t);
     faded(ctx, lab, () => {
-      const Rpx = Math.max(11, scale * 0.42);
-      const yA = bandT + Rpx + 8;
-      const yB = bandB - Rpx - 8;
+      const Rpx = Math.max(12, Math.min(scale * 0.55, (bandB - bandT) / 9));
+      const yA = bandT + Rpx * 3.2;
+      const yB = bandB - Rpx * 3.2;
       const sy = yA + fall * (yB - yA);
-      const rows = 5, cols = 11;
-      const dye = [];
-      for (let j = 0; j < rows; j++) {
-        const row = [];
-        for (let i = 0; i < cols; i++) {
-          row.push({ x: pad + (w - 2 * pad) * (0.08 + 0.84 * i / (cols - 1)), y: yA + (yB - yA) * (0.12 + 0.76 * j / (rows - 1)) });
-        }
-        dye.push(row);
-      }
-      const steps = 28;
-      const vel = (dx, dy) => {
-        const r = Math.hypot(dx, dy);
-        if (r < Rpx) return null;
-        const rx = dx / r, ry = dy / r, ri = Rpx / r;
-        const a = 0.75 * ri, b = 0.25 * ri ** 3, ur = ry;
-        return [a * ur * rx + b * (-3 * ur * rx), a * (1 + ur * ry) + b * (1 - 3 * ur * ry)];
-      };
-      for (let k = 0; k < steps; k++) {
-        const s0 = k / steps, s1 = (k + 1) / steps;
-        if (fall <= s0) break;
-        const dY = (yB - yA) * (Math.min(fall, s1) - s0);
-        const yS = yA + (yB - yA) * s0;
-        dye.forEach(row => row.forEach(p => {
-          const v = vel(p.x - cx, p.y - yS);
-          if (!v) p.y += dY;
-          else { p.x += v[0] * dY; p.y += v[1] * dY; }
-        }));
-      }
       ctx.strokeStyle = theme.dye;
       ctx.lineWidth = 1.5;
-      dye.forEach(row => {
+      labLines.forEach(row => {
         ctx.beginPath();
         let pen = false;
-        row.forEach(p => {
-          const out = Math.hypot(p.x - cx, p.y - sy) > Rpx + 1.5;
-          if (!out) { pen = false; return; }
-          if (!pen) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+        row.forEach(([x, y]) => {
+          if (Math.hypot(x, y) < 1.12) { pen = false; return; }
+          const px = cx + x * Rpx, py = sy + y * Rpx;
+          if (py < bandT || py > bandB || px < pad || px > w - pad) { pen = false; return; }
+          if (!pen) ctx.moveTo(px, py); else ctx.lineTo(px, py);
           pen = true;
         });
         ctx.stroke();
@@ -361,10 +366,10 @@
       ctx.fill();
     });
     const base = foot + fs * 1.15;
-    faded(ctx, smooth(2, 4, t) * (1 - smooth(10, 11, t)), () => text('0.08175 mm/s', pad, base, { bold: true }));
+    faded(ctx, smooth(2, 4, t) * (1 - smooth(10, 11, t)), () => text('settling 0.08175 mm/s', pad, base, { bold: true }));
     faded(ctx, smooth(27, 29, t) * (1 - smooth(36.5, 37.6, t)), () => {
-      text('1/3', pad, base, { bold: true });
-      text('2/3', w / 2, base, { bold: true });
+      text('pressure 1/3', pad, base, { bold: true });
+      text('shear 2/3', w * 0.52, base, { bold: true });
     });
   }
 
@@ -381,7 +386,7 @@
     notes: [
       'Exact. Equation (12.6) in the sphere frame, drawn for flow from left to right: the radial and tangential speeds of Stokes flow. The streamlines are traced from that velocity. They are symmetric in front and behind because the equation is linear and has no inertia.',
       'Settling speed of the chapter example: radius 50 µm, sphere density 2500 kg/m³, fluid density 1000 kg/m³, viscosity 0.10 Pa·s, g = 9.81 m/s². U = (2/9)(ρs − ρ)gR²/μ = 0.08175 mm/s. The Reynolds number is far below one.',
-      'Of the drag 6πμRU, the pressure part 2πμRU is one third and the shear part 4πμRU is two thirds. In the laboratory picture the sphere moves down through still fluid. Dye lines are advected by the Stokes disturbance, which decays as 1/r. The last beat sends one particle out along a streamline and back to its start. That return is a property of the linear Stokes equation; the storyboard asks for it to be confirmed in review.',
+      'Of the drag 6πμRU, the pressure part 2πμRU is one third and the shear part 4πμRU is two thirds. In the laboratory picture the sphere moves down through still fluid. The curves are level curves of the Stokes streamfunction ψ/(UR²) = (3/4) sin²θ (r/R − R/(3r)), traced in short steps. The deflection is stronger near the sphere and dies out with distance. The sphere-frame picture is fully gone before these curves are drawn. The last beat sends one particle out along a streamline and back to its start. That return is a property of the linear Stokes equation; the storyboard asks for it to be confirmed in review.',
     ],
     sources: ['Chapter 12, equation (12.6) and the Stokes drag split in that section.'],
   });
