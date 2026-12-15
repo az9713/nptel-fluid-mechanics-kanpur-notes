@@ -79,7 +79,20 @@
         : t < 38 ? ['force 7.854 N at 60°', 'on the water', 'on the vane']
           : t < 46.6 ? [`turn ${deg}°`, 'on the water', 'on the vane']
             : ['force 15.708 N at 180°', 'on the water', 'on the vane'];
-    column(ctx, kit, theme, fs, g.tx, g.ty, rows);
+    // From 24 s the two force labels carry a swatch in the arrow colour, so the column is a key.
+    if (t < 24) column(ctx, kit, theme, fs, g.tx, g.ty, rows);
+    else rows.forEach((label, i) => {
+      const yy = g.ty + i * fs * 1.95;
+      const swatch = i === 1 ? theme.dye : i === 2 ? theme.ink : null;
+      if (!swatch) {
+        kit.text(ctx, label, g.tx, yy, { px: fs, plate: true, color: theme.ink });
+        return;
+      }
+      const s = Math.max(8, fs * 0.62);
+      ctx.fillStyle = swatch;
+      ctx.fillRect(g.tx, yy - s * 0.95, s, s);
+      kit.text(ctx, label, g.tx + s + fs * 0.55, yy, { px: fs, plate: true, color: theme.ink });
+    });
   }
 
   /* ---------- L10 ---------- */
