@@ -72,16 +72,13 @@
       arrow(ctx, wx, wy, wx + ux * fl, wy + uy * fl, theme.dye, 2.5, 8);
       const mx = cx + vaneR * Math.sin(turn / 2), my = cy - vaneR * (1 - Math.cos(turn / 2));
       arrow(ctx, mx, my, mx - ux * fl, my - uy * fl, theme.ink, 2.5, 8);
-      const side = fs * 1.7;
-      kit.text(ctx, 'on the water', wx + ux * fl * 0.5 - uy * side, wy + uy * fl * 0.5 + ux * side, { px: fs, plate: true, align: 'center', color: theme.ink });
-      kit.text(ctx, 'on the vane', mx - ux * fl * 0.45 + uy * side, my - uy * fl * 0.45 - ux * side, { px: fs, plate: true, align: 'center', color: theme.ink });
     }
     const deg = Math.round(turn * 180 / Math.PI);
     const rows = t < 10 ? ['1 cm jet', 'speed 10 m/s', 'turn 60°']
-      : t < 24 ? ['−3.927 N', '+6.802 N', 'speed 10 m/s']
-        : t < 38 ? ['7.854 N at 60°', 'force on the water']
-          : t < 46.6 ? [`turn ${deg}°`, 'the force grows']
-            : ['15.708 N at 180°'];
+      : t < 24 ? ['force x −3.927 N', 'force y +6.802 N', 'speed 10 m/s']
+        : t < 38 ? ['force 7.854 N at 60°', 'on the water', 'on the vane']
+          : t < 46.6 ? [`turn ${deg}°`, 'on the water', 'on the vane']
+            : ['force 15.708 N at 180°', 'on the water', 'on the vane'];
     column(ctx, kit, theme, fs, g.tx, g.ty, rows);
   }
 
