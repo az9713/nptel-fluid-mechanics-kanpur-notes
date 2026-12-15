@@ -90,8 +90,11 @@
     }
     if (t >= 24) {
       const y1 = yI + (yBot - yI) * 0.45, y2 = yI - (yI - yTop) * 0.45;
-      line(ctx, [[x0 + 18, y1], [x0 + 18 + fs * 2.2, y1]], theme.ink, 2);
-      line(ctx, [[x0 + 18, y2], [x0 + 18 + fs * 1.3, y2]], theme.ink, 2);
+      const len = fs * 2.3;
+      kit.arrow(ctx, x0 + 16, y1, x0 + 16 + len, y1, theme.ink, 2, 7);
+      kit.arrow(ctx, x0 + 16, y2, x0 + 16 + len, y2, theme.ink, 2, 7);
+      kit.text(ctx, 'stress', x0 + 16 + len * 0.45, y1 - fs * 0.35, { px: fs, plate: true, align: 'center', color: theme.ink });
+      kit.text(ctx, 'stress', x0 + 16 + len * 0.45, y2 - fs * 0.35, { px: fs, plate: true, align: 'center', color: theme.ink });
     }
     const rows = t < 24 ? ['five times more viscous', t >= 11 ? 'one shared speed' : 'lower liquid is thinner']
       : t < 38 ? ['stress 0.857143 Pa', 'five times faster below']
@@ -125,7 +128,7 @@
       { from: 38, to: 48, still: 46, caption: 'The stress is continuous. The velocity slope is not.' },
     ],
     notes: [
-      'The chapter\'s check: lower layer H2 = 1 mm, μ2 = 0.020 Pa·s; upper layer H1 = 2 mm, μ1 = 0.10 Pa·s; upper plate speed U = 0.060 m/s; no pressure gradient. The two slopes follow from one interface speed, no slip at the walls, and one shear stress. That stress is 0.857143 Pa and the interface speed is 0.042857 m/s. The slopes are 42.857 and 8.571 per second.',
+      'The chapter\'s check: lower layer H2 = 1 mm, μ2 = 0.020 Pa·s; upper layer H1 = 2 mm, μ1 = 0.10 Pa·s; upper plate speed U = 0.060 m/s; no pressure gradient. The two slopes follow from one interface speed, no slip at the walls, and one shear stress. That stress is 0.857143 Pa and the interface speed is 0.042857 m/s. The slopes are 42.857 and 8.571 per second. The two stress arrows are the same length and both are labelled, because the stress is the shared quantity. The slopes are the dye line, not the arrows.',
     ],
   });
 })();
