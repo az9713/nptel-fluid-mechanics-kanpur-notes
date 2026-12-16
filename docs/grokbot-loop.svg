@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="760" viewBox="0 0 1200 760" font-family="DejaVu Sans, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+    <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#b91c1c"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#15803d"/></marker>
+  </defs>
+  <rect width="1200" height="760" fill="#f8fafc"/>
+  <text x="600" y="46" text-anchor="middle" font-size="28" font-weight="bold" fill="#0f172a">The Grok Bot self-driving loop</text>
+  <text x="600" y="76" text-anchor="middle" font-size="16" fill="#475569">Fluid mechanics explainer films · no bot merges · merges and pushes to main need the owner's explicit yes</text>
+
+  <!-- Rex -->
+  <rect x="40" y="150" width="250" height="150" rx="16" fill="#ede9fe" stroke="#7c3aed" stroke-width="2.5"/>
+  <text x="165" y="188" text-anchor="middle" font-size="22" font-weight="bold" fill="#4c1d95">Rex Research</text>
+  <text x="165" y="216" text-anchor="middle" font-size="15" fill="#4c1d95">Proposes</text>
+  <text x="165" y="244" text-anchor="middle" font-size="14" fill="#334155">Ranked shortlists:</text>
+  <text x="165" y="264" text-anchor="middle" font-size="14" fill="#334155">new rigs and upgrades</text>
+  <text x="165" y="284" text-anchor="middle" font-size="14" fill="#334155">to existing films</text>
+
+  <!-- Devin -->
+  <rect x="420" y="150" width="300" height="150" rx="16" fill="#dbeafe" stroke="#2563eb" stroke-width="2.5"/>
+  <text x="570" y="188" text-anchor="middle" font-size="22" font-weight="bold" fill="#1e3a8a">Devin Development</text>
+  <text x="570" y="216" text-anchor="middle" font-size="15" fill="#1e3a8a">Implements and fixes</text>
+  <text x="570" y="244" text-anchor="middle" font-size="14" fill="#334155">Builds via cloud agents; fixes go</text>
+  <text x="570" y="264" text-anchor="middle" font-size="14" fill="#334155">in a second PR branched from the</text>
+  <text x="570" y="284" text-anchor="middle" font-size="14" fill="#334155">tested PR (never main)</text>
+
+  <!-- Tess -->
+  <rect x="870" y="150" width="290" height="150" rx="16" fill="#dcfce7" stroke="#16a34a" stroke-width="2.5"/>
+  <text x="1015" y="188" text-anchor="middle" font-size="22" font-weight="bold" fill="#14532d">Tess Tester</text>
+  <text x="1015" y="216" text-anchor="middle" font-size="15" fill="#14532d">Verifies</text>
+  <text x="1015" y="244" text-anchor="middle" font-size="14" fill="#334155">Only finished animations,</text>
+  <text x="1015" y="264" text-anchor="middle" font-size="14" fill="#334155">never work in progress;</text>
+  <text x="1015" y="284" text-anchor="middle" font-size="14" fill="#334155">pass / fail / not tested</text>
+
+  <!-- Rex -> Devin -->
+  <line x1="290" y1="225" x2="416" y2="225" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+  <text x="353" y="212" text-anchor="middle" font-size="13" fill="#334155">proposal</text>
+
+  <!-- Gate 1: Devin -> Tess -->
+  <line x1="720" y1="200" x2="866" y2="200" stroke="#334155" stroke-width="2.5" marker-end="url(#a)"/>
+  <rect x="738" y="108" width="114" height="74" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="795" y="128" text-anchor="middle" font-size="12" font-weight="bold" fill="#92400e">GATE</text>
+  <text x="795" y="145" text-anchor="middle" font-size="11" fill="#92400e">missed-issue check</text>
+  <text x="795" y="160" text-anchor="middle" font-size="11" fill="#92400e">+ checklist</text>
+  <text x="795" y="175" text-anchor="middle" font-size="11" fill="#92400e">+ live evidence</text>
+
+  <!-- Gate 2: Tess -> Devin (findings) -->
+  <path d="M1015,300 C1015,420 570,420 570,304" fill="none" stroke="#b91c1c" stroke-width="2.5" marker-end="url(#r)"/>
+  <rect x="722" y="384" width="150" height="74" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="2"/>
+  <text x="797" y="404" text-anchor="middle" font-size="12" font-weight="bold" fill="#92400e">GATE</text>
+  <text x="797" y="421" text-anchor="middle" font-size="11" fill="#92400e">Tess's checklist: every</text>
+  <text x="797" y="436" text-anchor="middle" font-size="11" fill="#92400e">plan item + claimed fix,</text>
+  <text x="797" y="451" text-anchor="middle" font-size="11" fill="#92400e">with evidence</text>
+  <text x="460" y="440" text-anchor="middle" font-size="14" font-weight="bold" fill="#b91c1c">Issues found: Tess's findings authorize the fix,</text>
+  <text x="460" y="460" text-anchor="middle" font-size="14" font-weight="bold" fill="#b91c1c">Devin fixes and resends, no ask to the owner</text>
+
+  <!-- Pass -->
+  <line x1="1015" y1="300" x2="1015" y2="528" stroke="#15803d" stroke-width="2.5" stroke-dasharray="0" marker-end="url(#g)" transform="translate(110,0)"/>
+  <rect x="1010" y="532" width="170" height="80" rx="12" fill="#bbf7d0" stroke="#15803d" stroke-width="2"/>
+  <text x="1095" y="560" text-anchor="middle" font-size="15" font-weight="bold" fill="#14532d">All issues pass</text>
+  <text x="1095" y="582" text-anchor="middle" font-size="13" fill="#14532d">Owner decides on merge</text>
+  <text x="1095" y="600" text-anchor="middle" font-size="12" fill="#14532d">(tests passing ≠ approval)</text>
+
+  <!-- Stall -->
+  <rect x="300" y="520" width="560" height="100" rx="12" fill="#fee2e2" stroke="#b91c1c" stroke-width="2"/>
+  <text x="580" y="550" text-anchor="middle" font-size="17" font-weight="bold" fill="#7f1d1d">Stall limit: 3 fix-and-retest rounds</text>
+  <text x="580" y="575" text-anchor="middle" font-size="14" fill="#7f1d1d">Same issues still failing after round 3 → stop and escalate to the owner</text>
+  <text x="580" y="597" text-anchor="middle" font-size="14" fill="#7f1d1d">with what fails, what was tried each round, and evidence paths</text>
+  <line x1="797" y1="460" x2="797" y2="516" stroke="#b91c1c" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#r)"/>
+
+  <!-- Rules footer -->
+  <text x="40" y="668" font-size="14" fill="#334155"><tspan font-weight="bold">Missed-issue check:</tspan> every prior test-report item is verified or deferred with a reason; a missed known issue needs a written why.</text>
+  <text x="40" y="694" font-size="14" fill="#334155"><tspan font-weight="bold">Live evidence:</tspan> screenshots, logs or a recording from a real run; a cloud agent's summary alone is never enough.</text>
+  <text x="40" y="720" font-size="14" fill="#334155"><tspan font-weight="bold">Handoff checklist:</tspan> every bot runs one before handing downstream; a handoff without its checklist is sent back unreviewed.</text>
+</svg>
