@@ -70,32 +70,46 @@ RECORD = '''(() => {
   window.__pixels = id => document.querySelector(`#film-${id} .film-live canvas`).toDataURL();
   // Compare the picture with its labels removed. A stroke or a hard edge inside a label box is a line on text.
   // Four odd pixels catch a thin tick. The old count of eight missed a five-pixel tick through "x = L".
-  window.__lineHits = id => {
-    const canvas = document.querySelector(`#film-${id} .film-live canvas`);
-    const texts = window.__texts.filter(x => x.alpha > 0.5 && String(x.s).trim());
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    const sx = canvas.width / canvas.clientWidth, sy = canvas.height / canvas.clientHeight;
+  // where === 'print' reads canvas.film-print, the final picture. Otherwise the live picture.
+  window.__lineHits = (id, where) => {
+    const print = where === 'print';
+    const canvas = document.querySelector(print ? `#film-${id} canvas.film-print` : `#film-${id} .film-live canvas`);
     const proto = CanvasRenderingContext2D.prototype, hooked = proto.fillText;
+    let texts;
+    if (print) {
+      window.__texts = [];
+      FluidFilms.repaintPrint(id);
+      texts = window.__texts.filter(x => x.alpha > 0.5 && String(x.s).trim());
+    } else texts = window.__texts.filter(x => x.alpha > 0.5 && String(x.s).trim());
+    // The print bitmap is 640 by 460 CSS pixels, not the displayed width (the element is often hidden).
+    const coordW = print ? 640 : canvas.clientWidth, coordH = print ? 460 : canvas.clientHeight;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const sx = canvas.width / coordW, sy = canvas.height / coordH;
     proto.fillText = function () {};
-    try { FluidFilms.seek(id, FluidFilms.state(id).t); }
-    finally { proto.fillText = hooked; }
-    const hits = [];
-    for (const box of texts) {
-      const x0 = Math.max(0, Math.floor((box.l + 1) * sx)), y0 = Math.max(0, Math.floor((box.t + 1) * sy));
-      const x1 = Math.min(canvas.width, Math.ceil((box.r - 1) * sx)), y1 = Math.min(canvas.height, Math.ceil((box.b - 1) * sy));
-      if (x1 - x0 < 2 || y1 - y0 < 2) continue;
-      const data = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data, lum = [];
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i + 3] < 200) continue;
-        lum.push(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]);
+    try {
+      if (print) FluidFilms.repaintPrint(id);
+      else FluidFilms.seek(id, FluidFilms.state(id).t);
+      const hits = [];
+      for (const box of texts) {
+        const x0 = Math.max(0, Math.floor((box.l + 1) * sx)), y0 = Math.max(0, Math.floor((box.t + 1) * sy));
+        const x1 = Math.min(canvas.width, Math.ceil((box.r - 1) * sx)), y1 = Math.min(canvas.height, Math.ceil((box.b - 1) * sy));
+        if (x1 - x0 < 2 || y1 - y0 < 2) continue;
+        const data = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data, lum = [];
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 200) continue;
+          lum.push(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]);
+        }
+        if (lum.length < 12) continue;
+        const sorted = lum.slice().sort((a, b) => a - b), med = sorted[sorted.length >> 1];
+        let odd = 0;
+        for (const v of lum) if (Math.abs(v - med) >= 26) odd++;
+        if (odd >= 4) hits.push(box.s);
       }
-      if (lum.length < 12) continue;
-      const sorted = lum.slice().sort((a, b) => a - b), med = sorted[sorted.length >> 1];
-      let odd = 0;
-      for (const v of lum) if (Math.abs(v - med) >= 26) odd++;
-      if (odd >= 4) hits.push(box.s);
+      return hits;
+    } finally {
+      proto.fillText = hooked;
+      if (print) FluidFilms.repaintPrint(id);
     }
-    return hits;
   };
   // L32 beat 2: the solid plate profile must actually be painted. Four points lie on that curve, between the arrows.
   window.__plateInk = () => {
@@ -1477,6 +1491,18 @@ def check_stills(page, fid, plan, fail):
         fail(f'reduced motion: {len(set(pictures))} different pictures for {len(plan["beats"])} beats')
 
 
+def check_print_lines(page, fid, fail):
+    """The same line-on-label test as the live picture, on the print canvas."""
+    for label in page.evaluate('i => __lineHits(i, "print")', fid):
+        if (fid, label) in LINE_EXEMPT:
+            continue
+        key = (fid, 'print', label)
+        if key not in LINE_SEEN:
+            LINE_SEEN.add(key)
+            LINE_FLAGS.append({'id': fid, 'width': 640, 'large': False, 't': 'print', 'label': label})
+        fail(f'print: a line crosses the label {label!r}')
+
+
 def check_print(page, fid, plan, fail):
     figure = page.locator(f'#film-{fid}')
     page.emulate_media(media='print')
@@ -1494,6 +1520,7 @@ def check_print(page, fid, plan, fail):
     if not same:
         fail('print: the picture is not the final picture of the film')
     page.emulate_media(media='screen')
+    check_print_lines(page, fid, fail)
 
 
 PAGE_STATE = '''() => {
@@ -1614,6 +1641,8 @@ def main():
                         check_film(page, fid, plan, fail)
                         if not args.font:   # the print picture is drawn at load, before the test font
                             check_print(page, fid, plan, fail)
+                        else:
+                            check_print_lines(page, fid, fail)
                     except PlaywrightError as error:
                         failures.append(f'{where}, {fid}: script error: {error}')
                 page.context.close()
@@ -1675,7 +1704,10 @@ def main():
         print('Line-on-label failures:')
         for item in LINE_FLAGS:
             text = item['label'].encode('ascii', 'backslashreplace').decode()
-            print(f"  {item['id']} at {item['width']} px{', large text' if item['large'] else ''}, {item['t']} s: {text}")
+            if item['t'] == 'print':
+                print(f"  {item['id']} print picture: {text}")
+            else:
+                print(f"  {item['id']} at {item['width']} px{', large text' if item['large'] else ''}, {item['t']} s: {text}")
         print('Flagged films:', ', '.join(flagged))
     else:
         print('Line-on-label check: no label is crossed.')

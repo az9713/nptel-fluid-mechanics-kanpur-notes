@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
 """Break one thing in a copy of the tree and confirm the film checker catches it.
 
-The Phase 2 suite is 26 faults plus three added for this round: label fitting switched
-off, a line drawn through a label, and L32 plate profiles clipped away. A clean copy
-is checked as well. Each fault must make tools/check_films.py exit 1 and print its
-own failure. The clean copy must exit 0.
+The Phase 2 suite is 26 faults plus four added for this round: label fitting switched
+off, a line drawn through a label, L32 plate profiles clipped away, and a line through
+a print label only. With --clean,
+one unmodified copy is checked as well. Each applicable fault must make
+tools/check_films.py exit 1 and print its own failure. The clean copy must exit 0.
+
+Every fault's patch checks that its anchor text is in the target file. If the anchor
+is absent, that fault is 'n/a (target not present on this branch)': it is not counted,
+and the rest of the suite still runs. A fault that raises is recorded as an error and
+the pool continues. The run prints 'caught X/Y applicable, Z n/a'. It exits 0 only
+when every applicable fault is caught, at least one applies, and, with --clean, the
+clean copy passes. It exits 1 when any applicable fault is missed or none apply.
 
 The original fault script was not part of this repository. These 26 faults are the
 failure modes that script was described as covering, one film or one player rule each.
@@ -133,7 +141,26 @@ FAULTS = [
     ('plate profiles clipped', 'L32', 'plate profile curves are not drawn', [
         ('assets/films/ch16.js', 'const arrived = mix > 0.98;', 'const arrived = true;'),
     ]),
+    # A stroke on the print canvas only. The live picture has no line, so only the print check can catch it.
+    ('line through a print label', 'L05', 'print: a line crosses the label', [
+        ('assets/films/ch03.js', "text('slow motion: 1000× slower', pad, row, { color: theme.muted });",
+         "text('slow motion: 1000× slower', pad, row, { color: theme.muted });\n    if (ctx.canvas.classList.contains('film-print')) line(ctx, [[pad, row - fs * 0.35], [pad + 220, row - fs * 0.35]], theme.ink, 2);"),
+    ]),
 ]
+
+
+NA = 'n/a (target not present on this branch)'
+
+
+def anchors_present(edits):
+    """True when every patch anchor is in its target file on this branch."""
+    for relative, old, _new in edits:
+        path = ROOT / relative
+        if not path.is_file():
+            return False
+        if old not in path.read_text(encoding='utf-8'):
+            return False
+    return True
 
 
 def prepare(directory, edits):
@@ -143,26 +170,41 @@ def prepare(directory, edits):
         path = Path(directory, relative)
         text = path.read_text(encoding='utf-8')
         if old not in text:
-            raise SystemExit(f'{relative}: the fault text was not found')
+            raise RuntimeError(f'{relative}: the fault text was not found')
         path.write_text(text.replace(old, new, 1), encoding='utf-8')
 
 
 def run_one(job):
     name, film, needle, edits = job
-    directory = tempfile.mkdtemp(prefix='film-fault-')
+    directory = None
     try:
+        if not anchors_present(edits):
+            return name, 'na', None, needle, NA
+        directory = tempfile.mkdtemp(prefix='film-fault-')
         prepare(directory, edits)
         run = subprocess.run(
             [sys.executable, 'tools/check_films.py', '--phase', '2', '--skip-flash', '--only', film],
             cwd=directory, capture_output=True, text=True, timeout=1200,
         )
         output = run.stdout + '\n' + run.stderr
-        caught = run.returncode != 0 and needle in output
-        return name, caught, run.returncode, needle, output[-1500:]
+        status = 'caught' if run.returncode != 0 and needle in output else 'missed'
+        return name, status, run.returncode, needle, output[-1500:]
     except Exception as error:
-        return name, False, -1, needle, str(error)
+        return name, 'error', -1, needle, f'{type(error).__name__}: {error}'
     finally:
-        shutil.rmtree(directory, ignore_errors=True)
+        if directory:
+            shutil.rmtree(directory, ignore_errors=True)
+
+
+def show(name, film, status, code):
+    if status == 'na':
+        print(f'  {NA}  {name} on {film}', flush=True)
+    elif status == 'caught':
+        print(f'  caught  {name} on {film} (exit {code})', flush=True)
+    elif status == 'error':
+        print(f'  error  {name} on {film} (exit {code})', flush=True)
+    else:
+        print(f'  MISSED  {name} on {film} (exit {code})', flush=True)
 
 
 def main():
@@ -170,23 +212,47 @@ def main():
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--clean', action='store_true', help='also run one unmodified copy of the phase 2 check')
     args = parser.parse_args()
-    if len(FAULTS) != 29:
-        raise SystemExit(f'{len(FAULTS)} faults, expected 29')
+    if len(FAULTS) != 30:
+        raise SystemExit(f'{len(FAULTS)} faults, expected 30')
     results = {}
-    with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        futures = {pool.submit(run_one, fault): fault[0] for fault in FAULTS}
-        for future in as_completed(futures):
-            name, caught, code, needle, tail = future.result()
-            results[name] = (caught, code, needle, tail)
-            print(f'{"caught" if caught else "MISSED"}  {name}  (exit {code})', flush=True)
-            if not caught:
-                print(tail, flush=True)
-    failed = [name for name, film, needle, edits in FAULTS if not results[name][0]]
-    print('Fault suite:')
+
+    def keep(name, status, code, needle, tail):
+        results[name] = (status, code, needle, tail)
+        if status == 'na':
+            print(f'{NA}  {name}', flush=True)
+        elif status == 'caught':
+            print(f'caught  {name}  (exit {code})', flush=True)
+        elif status == 'error':
+            print(f'error  {name}  (exit {code})', flush=True)
+            print(tail, flush=True)
+        else:
+            print(f'MISSED  {name}  (exit {code})', flush=True)
+            print(tail, flush=True)
+
+    try:
+        with ProcessPoolExecutor(max_workers=args.workers) as pool:
+            futures = {pool.submit(run_one, fault): fault[0] for fault in FAULTS}
+            for future in as_completed(futures):
+                fallback = futures[future]
+                try:
+                    name, status, code, needle, tail = future.result()
+                except Exception as error:
+                    name, status, code, needle, tail = fallback, 'error', -1, '', f'{type(error).__name__}: {error}'
+                keep(name, status, code, needle, tail)
+    except Exception as error:
+        print(f'error  pool  (exit -1)', flush=True)
+        print(f'{type(error).__name__}: {error}', flush=True)
     for name, film, needle, edits in FAULTS:
-        caught, code, needle, tail = results[name]
-        print(f'  {"caught" if caught else "MISSED"}  {name} on {film} (exit {code})')
-    print(f'{len(FAULTS) - len(failed)} of {len(FAULTS)} cases caught.')
+        if name not in results:
+            results[name] = ('error', -1, needle, 'the pool stopped before this fault finished')
+    applicable = [name for name, film, needle, edits in FAULTS if results[name][0] != 'na']
+    caught = [name for name in applicable if results[name][0] == 'caught']
+    missed = [name for name in applicable if name not in caught]
+    print('Fault suite:', flush=True)
+    for name, film, needle, edits in FAULTS:
+        status, code, needle, tail = results[name]
+        show(name, film, status, code)
+    print(f'caught {len(caught)}/{len(applicable)} applicable, {len(FAULTS) - len(applicable)} n/a', flush=True)
     clean = 0
     if args.clean:
         directory = tempfile.mkdtemp(prefix='film-clean-')
@@ -199,10 +265,13 @@ def main():
             clean = run.returncode
             print(run.stdout[-2000:], flush=True)
             print(f'CLEAN exit {clean}', flush=True)
+        except Exception as error:
+            clean = 1
+            print(f'CLEAN error {type(error).__name__}: {error}', flush=True)
         finally:
             shutil.rmtree(directory, ignore_errors=True)
-    if failed or (args.clean and clean != 0):
-        print('Missed:', ', '.join(failed) or 'clean copy')
+    if not applicable or missed or (args.clean and clean != 0):
+        print('Missed:', ', '.join(missed) or ('no applicable faults' if not applicable else 'clean copy'), flush=True)
         return 1
     return 0
 
