@@ -329,6 +329,11 @@
     list: () => films.map(f => ({ id: f.id, section: f.section, title: f.title, label: f.label, seconds: f.seconds,
       numbers: f.numbers, beats: f.beats.map(({ from, to, still, caption }) => ({ from, to, still, caption })) })),
     seek(id, t) { const f = find(id); f.t = clamp(t, 0, f.seconds); pause(f); },
+    // The print picture is painted once, at the final frame. The checker repaints it to test lines through labels.
+    repaintPrint(id) {
+      const f = find(id);
+      paint(f, f.figure.querySelector('canvas.film-print'), f.seconds, 640, 460);
+    },
     play: id => play(find(id)),
     pause: id => pause(find(id)),
     state(id) { const f = find(id), beat = beatAt(f, f.t); return { t: f.t, playing: f === active, beat, caption: f.beats[beat].caption }; },

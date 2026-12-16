@@ -374,7 +374,9 @@
         }
         const r = 0.32 * plotW / 2, o = S([0, 0]);
         line(ctx, Array.from({ length: 13 }, (_, i) => { const a = Math.PI / 4 * i / 12; return [o[0] + r * Math.cos(a), o[1] - r * Math.sin(a)]; }), theme.ink, 2);
-        text(`${numbers.corner_angle_deg.toFixed(0)}°`, o[0] + r * 1.08, o[1] - r * 0.22, { bold: true });
+        // Outside the arc, on its bisector, by a fixed gap so the print picture (a smaller plot) stays clear.
+        const mark = Math.PI / 8, gap = r + fs * 1.2;
+        text(`${numbers.corner_angle_deg.toFixed(0)}°`, o[0] + gap * Math.cos(mark), o[1] - gap * Math.sin(mark), { bold: true, align: 'center' });
         dot(...o, 6, theme.ink);
       });
     });

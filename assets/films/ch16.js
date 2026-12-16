@@ -318,8 +318,11 @@
       const eta = 2.6;
       line(ctx, [[GX(0), GY(0)], [GX(WALL * eta), GY(eta)]], theme.ink, narrow ? 3 : 4);
       const lx = gx0 + 8, ly = GY(3.6);
-      line(ctx, [[lx + fs * 3, ly + 5], [GX(WALL * 1.5), GY(1.5)]], theme.muted, 1);
-      text(`slope F″(0) = ${WALL.toFixed(6)}`, lx, ly, { bold: true });
+      const slopeLabel = `slope F″(0) = ${WALL.toFixed(6)}`;
+      ctx.font = `700 ${fs}px ${ctx.filmFont}`;
+      const slopeW = ctx.measureText(slopeLabel).width;
+      text(slopeLabel, lx, ly - fs * 0.2, { bold: true, plate: true });
+      line(ctx, [[lx + slopeW + 10, ly + fs * 0.35], [GX(WALL * 1.5), GY(1.5)]], theme.muted, 1);
     });
     // Axis numbers are drawn after every curve, so a profile crossing the axis stays under the plate.
     faded(ctx, etaGraph, () => {
@@ -605,8 +608,9 @@
       line(ctx, [[PX(0), PY(0)], [PX(slopeX(lam) * e), PY(e)]], theme.ink, narrow ? 3 : 4);
     });
     faded(ctx, smooth(24.5, 26, t), () => {
-      line(ctx, [[PX(0.5), PY(0.1) - fs * 0.35], [PX(0.5) + fs * 1.8, PY(0.1) - fs * 0.35]], theme.muted, 1.5, [5, 4]);
-      text('Λ = 0', PX(0.5) + 4 + fs * 1.8, PY(0.1));
+      const swatchY = PY(0.1) - fs * 0.35, swatchEnd = PX(0.5) + fs * 1.6;
+      line(ctx, [[PX(0.5), swatchY], [swatchEnd, swatchY]], theme.muted, 1.5, [5, 4]);
+      text('Λ = 0', swatchEnd + fs * 0.85, PY(0.1), { plate: true });
     });
     faded(ctx, pastSep * smooth(39, 41, t), () => {
       text('beyond Λ = −12:', PX(0) + 10, PY(1.22));

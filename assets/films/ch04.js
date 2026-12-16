@@ -140,7 +140,12 @@
       const b = box(i), lit = active === i || active === 3, shown = t >= [10, 26, 42][i] - 0.6;
       ctx.strokeStyle = lit ? theme.accent : theme.line; ctx.lineWidth = lit ? 2 : 1;
       ctx.strokeRect(b.x, b.y, b.w, b.h);
-      text(['1: gas in a channel', '2: two liquids, one front', '3: air fills a closed tank'][i], b.x + 6, b.y + fs * 1.25, { bold: true });
+      const panelTitle = ['1: gas in a channel', '2: two liquids, one front', '3: air fills a closed tank'][i];
+      ctx.font = `700 ${fs}px ${ctx.filmFont}`;
+      const titleCut = panelTitle.indexOf(': ');
+      const titleWrap = titleCut > 0 && ctx.measureText(panelTitle).width > b.w - 18;
+      const titleLines = titleWrap ? [panelTitle.slice(0, titleCut + 1), panelTitle.slice(titleCut + 2)] : [panelTitle];
+      titleLines.forEach((line, k) => text(line, b.x + 8, b.y + fs * (1.15 + k * 1.15), { bold: true }));
       // picture band. A wide font needs a taller caption band so the lamps and the parcel line stay inside the panel.
       ctx.font = `700 ${fs}px ${ctx.filmFont}`;
       const lampNames = ['steady', 'uniform', 'incompressible'];
@@ -150,7 +155,7 @@
       const parcelWide = narrow && ctx.measureText(parcelSentence).width > b.w - 16;
       const lampRow = lampWidths.reduce((sum, width) => sum + width, 0) + 60 <= b.w - 8;
       const band = narrow && (parcelWide || !lampRow) ? fs * 4.9 : fs * 3.3;
-      const px0 = b.x + 8, px1 = b.x + b.w - 8, py0 = b.y + fs * (i === 2 ? 3.15 : 1.8), py1 = narrow ? b.y + b.h - band : b.y + b.h * 0.52;
+      const px0 = b.x + 8, px1 = b.x + b.w - 8, py0 = b.y + fs * (i === 2 ? 3.15 : 1.8) + (titleWrap ? fs * 1.15 : 0), py1 = narrow ? b.y + b.h - band : b.y + b.h * 0.52;
       const local = i === 0 ? clamp(t - 10, 0, 16) : i === 1 ? clamp(t - 26, 0, 16) : clamp(t - 42, 0, 14);
       faded(ctx, smooth([10, 26, 42][i] - 0.6, [10, 26, 42][i], t), () => {
         const X = x => px0 + x / LEN * (px1 - px0), mid = (py0 + py1) / 2, half = (py1 - py0) * (i === 2 ? 0.5 : 0.32);

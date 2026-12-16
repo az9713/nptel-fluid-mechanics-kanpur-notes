@@ -147,7 +147,7 @@
     faded(ctx, 1 - smooth(26, 26.6, t), () => text('y / L', gx0 - fs * 2.2, head, { bold: true, plate: true }));
     faded(ctx, smooth(26.8, 27.4, t), () => text('y / δ,  δ = L/√Re', gx0 - fs * 2.2, head, { bold: true, plate: true }));
     faded(ctx, 1 - smooth(40, 40.5, t), () => text('profile at x = L', gx1, head, { align: 'right', color: theme.muted, plate: true }));
-    faded(ctx, smooth(40.7, 41.2, t), () => text('inner picture', gx1, head, { align: 'right', bold: true, plate: true }));
+    faded(ctx, smooth(40.7, 41.2, t), () => text('inner picture', gx1 - 8, head - fs * 0.45, { align: 'right', bold: true, plate: true }));
 
     // One curve: the computed F'(η) at Reynolds number re, height (y/L) times the stretch re^(s/2).
     const STYLES = [[theme.eddy, 2.5, [8, 6]], [theme.ink, 2, [2, 5]], [theme.dye, 4, []]];

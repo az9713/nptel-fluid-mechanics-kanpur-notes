@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Break one thing in a copy of the tree and confirm the film checker catches it.
 
-The Phase 2 suite is 26 faults plus three added for this round: label fitting switched
-off, a line drawn through a label, and L32 plate profiles clipped away. With --clean,
+The Phase 2 suite is 26 faults plus four added for this round: label fitting switched
+off, a line drawn through a label, L32 plate profiles clipped away, and a line through
+a print label only. With --clean,
 one unmodified copy is checked as well. Each applicable fault must make
 tools/check_films.py exit 1 and print its own failure. The clean copy must exit 0.
 
@@ -140,6 +141,11 @@ FAULTS = [
     ('plate profiles clipped', 'L32', 'plate profile curves are not drawn', [
         ('assets/films/ch16.js', 'const arrived = mix > 0.98;', 'const arrived = true;'),
     ]),
+    # A stroke on the print canvas only. The live picture has no line, so only the print check can catch it.
+    ('line through a print label', 'L05', 'print: a line crosses the label', [
+        ('assets/films/ch03.js', "text('slow motion: 1000× slower', pad, row, { color: theme.muted });",
+         "text('slow motion: 1000× slower', pad, row, { color: theme.muted });\n    if (ctx.canvas.classList.contains('film-print')) line(ctx, [[pad, row - fs * 0.35], [pad + 220, row - fs * 0.35]], theme.ink, 2);"),
+    ]),
 ]
 
 
@@ -206,8 +212,8 @@ def main():
     parser.add_argument('--workers', type=int, default=4)
     parser.add_argument('--clean', action='store_true', help='also run one unmodified copy of the phase 2 check')
     args = parser.parse_args()
-    if len(FAULTS) != 29:
-        raise SystemExit(f'{len(FAULTS)} faults, expected 29')
+    if len(FAULTS) != 30:
+        raise SystemExit(f'{len(FAULTS)} faults, expected 30')
     results = {}
 
     def keep(name, status, code, needle, tail):
