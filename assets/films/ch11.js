@@ -240,7 +240,7 @@
         const shown = i ? smooth(0.8, 1, p.a) : p.a * (moving ? smooth(67.6, 68, t) : smooth(57.2, 57.7, t));
         faded(ctx, shown, () => text('puff', clamp((p.l + p.r) / 2, 20, w - 20), above, { align: 'center', bold: true }));
       });
-      faded(ctx, during(62.2, 64.2, t, 0.4), () => text('the puff dies', 0.72 * w, above, { bold: true, align: 'center' }));
+      faded(ctx, during(62.2, 64.2, t, 0.4), () => text('the puff dies', pad, above - fs * 0.35, { bold: true, plate: true }));
       if (patches.length && t < 78) faded(ctx, Math.max(during(57.4, 61.8, t), smooth(67.6, 68.2, t)), () => {
         const y = yc + R + (narrow ? 10 : 14), a = patches[0].l, b = a + L20, right = a > 0.45 * w;
         line(ctx, [[a, y - 3], [a, y + 3], [a, y], [b, y], [b, y - 3], [b, y + 3]], theme.ink, 1.5);
@@ -303,8 +303,8 @@
         for (let r = lo; r <= hi; r += 2) if (f(r) < 1e9) points.push([X(r), Y(f(r))]);
         line(ctx, points, color, 2.5, dash);
       }
-      text('puff dies', X(1915), Y(timeToDie(1915)) + fs * 1.3, { bold: true });
-      text('puff splits', X(2165), Y(timeToSplit(2165)) - fs * 0.6, { bold: true });
+      text('puff dies', x0, y0 - fs * 0.15, { bold: true });
+      text('puff splits', x1 - 4, y0 - fs * 0.15, { align: 'right', bold: true });
       const here = t > 73 ? 2040 : Re;
       for (const r of [1900, 2040, 2300]) {
         line(ctx, [[X(r), y1], [X(r), y1 + 4]], theme.ink, 1.5);
@@ -315,7 +315,7 @@
       ctx.beginPath(); ctx.arc(X(Re), Y(Math.min(timeToDie(Re), timeToSplit(Re))), 5, 0, 2 * Math.PI); ctx.fillStyle = theme.ink; ctx.fill();
       faded(ctx, smooth(72.6, 73.4, t), () => {
         ctx.beginPath(); ctx.arc(X(2040), Y(timeToDie(2040)), 8, 0, 2 * Math.PI); ctx.strokeStyle = theme.ink; ctx.lineWidth = 2.5; ctx.stroke();
-        text('equal near 2040', X(2040) + fs * 2, Y(timeToDie(2040)) + fs * 0.35, { bold: true });
+        text('equal near 2040', X(2040) - fs * 0.7, Y(timeToDie(2040)) - fs * 1.7, { align: 'right', bold: true, plate: true });
       });
     });
 

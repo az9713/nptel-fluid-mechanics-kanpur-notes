@@ -114,7 +114,7 @@
     const styles = STYLES(theme);
 
     /* ---------- geometry ---------- */
-    const y1 = fs * 1.7, y2 = y1 + fs * 1.55;                         // header rows
+    const y1 = fs * 1.7, y2 = y1 + fs * (narrow ? 2.2 : 1.55);         // the second row sits below the evidence badge on a narrow picture
     const x0 = pad + (narrow ? 6 : 10);                                // leading edge of the plate
     const right = narrow ? w - pad : 0.54 * w;                         // right edge of the plate view
     const Lpx = (right - x0 - 6) / 1.15, uw = 0.15 * Lpx;              // px for one plate length; px for u = U in a profile
@@ -122,8 +122,16 @@
     const plateY = (narrow ? 0.40 : 0.80) * h, viewTop = y2 + fs * 0.9;
     const X = xl => x0 + xl * Lpx, ky = xl => kappa * Math.sqrt(xl);
     const u1 = plateY + 7 + fs * 1.15, u2 = u1 + fs * 1.4;             // text rows under the plate
-    const gx0 = narrow ? pad + fs * 2.6 : 0.6 * w + fs * 2.4, gx1 = w - pad - 8;
-    const gy0 = narrow ? u2 + fs * 2.3 : 0.2 * h, gy1 = narrow ? h - fs * 3.1 : plateY;
+    ctx.font = `400 ${fs}px ${ctx.filmFont}`;
+    const legendProbe = ctx.measureText('Mg');
+    const legendStep = (legendProbe.actualBoundingBoxAscent || fs * 0.8) + (legendProbe.actualBoundingBoxDescent || fs * 0.25) + 6;
+    const legend0 = u1, legendEnd = legend0 + 2 * legendStep + (legendProbe.actualBoundingBoxDescent || fs * 0.25);
+    // Beat 4: the equations take the top and the curve uses the width under them, so the left side is not left empty.
+    const beat4 = narrow ? 0 : smooth(43, 44.2, t) * (1 - smooth(53.2, 54.6, t));
+    const gx0 = narrow ? pad + fs * 2.6 : (0.6 * w + fs * 2.4) * (1 - beat4) + (pad + fs * 2.6) * beat4, gx1 = w - pad - 8;
+    const gyWide = 0.2 * h * (1 - beat4) + Math.max(0.56 * h, y1 + fs * 13.4) * beat4;
+    // On a narrow picture the legend sits under the plate, clear of the eta title and the η = 6 tick.
+    const gy0 = narrow ? Math.max(u2 + fs * 2.3, legendEnd + fs * 2.6) : gyWide, gy1 = narrow ? h - fs * 3.1 : plateY;
     const gw = gx1 - gx0, gk = (gy1 - gy0) / ETA_TOP;
     const GX = u => gx0 + u * gw, GY = eta => gy1 - eta * gk;          // the eta graph
     const head = gy0 - fs * 0.7, headX = gx0 - fs * 2.2;
@@ -179,8 +187,8 @@
         arrow(ctx, tx, y1 - fs * 0.35, tx + (narrow ? 22 : 34), y1 - fs * 0.35, theme.ink, 1.5, 6);
       });
       faded(ctx, smooth(2, 3, t) * (1 - smooth(10, 11, t)), () => {
-        const top = plateY - ETA99 * ky(1) - 5;
-        text('slow layer', X(1) - 6, top, { align: 'right', bold: true });
+        const top = plateY - ETA99 * ky(1) - fs * 2.2;
+        text('slow layer', X(0.62), top, { align: 'center', bold: true });
       });
       faded(ctx, narrow ? 1 - smooth(26, 27, t) : 1 - smooth(36.5, 38, t), () => {
         text('wall: Vₓ = 0', pad, u1, { bold: true });
@@ -223,7 +231,7 @@
         else { ctx.moveTo(px, py - r * 1.2); ctx.lineTo(px + r * 1.1, py + r * 0.9); ctx.lineTo(px - r * 1.1, py + r * 0.9); ctx.closePath(); }
         ctx.fill();
         const label = l32.delta99_mm[i].toFixed(2);
-        if (i < 2) text(label, px + 7, py + fs * 1.25, { bold: true }); else text(label, px - 12, py + fs * 0.35, { align: 'right', bold: true });
+        if (i < 2) text(label, px + 8, py + fs * 1.35, { bold: true }); else text(label, px - 8, py - fs * 0.9, { align: 'right', bold: true });
       }));
       // four times the distance: two times the thickness
       faded(ctx, smooth(19.5, 20.5, t), () => {
@@ -239,11 +247,10 @@
     faded(ctx, etaGraph, () => {
       line(ctx, [[gx0, gy0], [gx0, gy1], [gx1, gy1]], theme.ink, 1.5);
       line(ctx, [[GX(1), gy0], [GX(1), gy1]], theme.muted, 1, [4, 4]);
-      for (const eta of [0, 2, 4, 6]) { line(ctx, [[gx0 - 4, GY(eta)], [gx0, GY(eta)]], theme.ink, 1.5); text(String(eta), gx0 - 6, GY(eta) + fs * 0.35, { align: 'right' }); }
+      for (const eta of [0, 2, 4, 6]) line(ctx, [[gx0 - 4, GY(eta)], [gx0, GY(eta)]], theme.ink, 1.5);
       text('0', gx0, gy1 + fs * 1.25, { align: 'center' });
       text('1', GX(1), gy1 + fs * 1.25, { align: 'center' });
       text('Vₓ / U', (gx0 + gx1) / 2, gy1 + fs * 1.25, { align: 'center', color: theme.muted });
-      text('η = y / √(νx/U)', headX, head, { bold: true });
     });
 
     /* ---------- the profiles: on the plate, then compressed onto one curve ---------- */
@@ -254,7 +261,20 @@
       line(ctx, pts, style[0], style[1], style[2]);
     });
     // The solid curve first, so that the dashed and dotted curves stay visible on top of it when they coincide.
+    // Clip only after the curves have arrived in the eta graph. Before that they are still on the plate.
+    const arrived = mix > 0.98;
+    if (arrived) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(gx0 + 1, gy0, Math.max(0, gx1 - gx0 - 1), Math.max(0, gy1 - gy0)); ctx.clip();
+    }
     for (const i of [2, 1, 0]) profile(i, mix, appear(i) * gone, styles[i]);
+    if (arrived) ctx.restore();
+    // Points on the solid plate profile, between the velocity arrows, for the checker.
+    window.__plateCurve = null;
+    if (appear(2) > 0.9 && mix < 0.05) {
+      const bx = X(xl[2]), by = plateY, k = ky(xl[2]);
+      window.__plateCurve = [1.2, 2.25, 3.15, 4.0].map(eta => [bx + uw * fprime(eta), by - k * eta]);
+    }
     // Arrows of Vx on the plate profiles, before they move.
     xl.forEach((f, i) => faded(ctx, appear(i) * (1 - smooth(26.5, 27.5, t)) * plate, () => {
       line(ctx, [[X(f), plateY], [X(f), plateY - ky(f) * (ETA99 + 0.5)]], theme.muted, 1);
@@ -274,9 +294,9 @@
     /* ---------- the legend, and the single curve drawn from the wall ---------- */
     faded(ctx, smooth(27, 28, t) * gone, () => {
       STATIONS.forEach((x, i) => {
-        const ly = gy0 + fs * (1.15 + 1.35 * i), [color, width, dash] = styles[i];
-        line(ctx, [[gx0 + 6, ly - fs * 0.35], [gx0 + 6 + fs * 1.8, ly - fs * 0.35]], color, width, dash);
-        text(`x = ${x} m`, gx0 + 10 + fs * 1.8, ly);
+        const lx = pad, ly = narrow ? legend0 + i * legendStep : gy0 + fs * 0.4 + fs * (0.2 + 1.15 * i), [color, width, dash] = styles[i];
+        line(ctx, [[lx, ly - fs * 0.35], [lx + fs * 1.8, ly - fs * 0.35]], color, width, dash);
+        text(`x = ${x} m`, lx + fs * 1.8 + 6, ly, { plate: true });
       });
     });
     faded(ctx, smooth(41, 42, t), () => {
@@ -298,8 +318,16 @@
       const eta = 2.6;
       line(ctx, [[GX(0), GY(0)], [GX(WALL * eta), GY(eta)]], theme.ink, narrow ? 3 : 4);
       const lx = gx0 + 8, ly = GY(3.6);
-      line(ctx, [[lx + fs * 3, ly + 5], [GX(WALL * 1.5), GY(1.5)]], theme.muted, 1);
-      text(`slope F″(0) = ${WALL.toFixed(6)}`, lx, ly, { bold: true });
+      const slopeLabel = `slope F″(0) = ${WALL.toFixed(6)}`;
+      ctx.font = `700 ${fs}px ${ctx.filmFont}`;
+      const slopeW = ctx.measureText(slopeLabel).width;
+      text(slopeLabel, lx, ly - fs * 0.2, { bold: true, plate: true });
+      line(ctx, [[lx + slopeW + 10, ly + fs * 0.35], [GX(WALL * 1.5), GY(1.5)]], theme.muted, 1);
+    });
+    // Axis numbers are drawn after every curve, so a profile crossing the axis stays under the plate.
+    faded(ctx, etaGraph, () => {
+      for (const eta of [0, 2, 4, 6]) text(String(eta), gx0 - fs * 0.85, GY(eta) - fs * 0.15, { align: 'right', plate: true });
+      text('η = y / √(νx/U)', narrow ? gx1 : (gx0 + gx1) / 2, gy0 - fs * 0.85, { align: narrow ? 'right' : 'center', bold: true, plate: true });
     });
 
     /* ---------- header ---------- */
@@ -580,8 +608,9 @@
       line(ctx, [[PX(0), PY(0)], [PX(slopeX(lam) * e), PY(e)]], theme.ink, narrow ? 3 : 4);
     });
     faded(ctx, smooth(24.5, 26, t), () => {
-      line(ctx, [[PX(0.5), PY(0.1) - fs * 0.35], [PX(0.5) + fs * 1.8, PY(0.1) - fs * 0.35]], theme.muted, 1.5, [5, 4]);
-      text('Λ = 0', PX(0.5) + 4 + fs * 1.8, PY(0.1));
+      const swatchY = PY(0.1) - fs * 0.35, swatchEnd = PX(0.5) + fs * 1.6;
+      line(ctx, [[PX(0.5), swatchY], [swatchEnd, swatchY]], theme.muted, 1.5, [5, 4]);
+      text('Λ = 0', swatchEnd + fs * 0.85, PY(0.1), { plate: true });
     });
     faded(ctx, pastSep * smooth(39, 41, t), () => {
       text('beyond Λ = −12:', PX(0) + 10, PY(1.22));

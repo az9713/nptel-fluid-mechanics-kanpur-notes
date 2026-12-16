@@ -71,7 +71,7 @@
     const Re = reAt(t);
 
     /* ---------- geometry ---------- */
-    const y1 = fs * 1.7, y2 = y1 + fs * 1.55;                       // header rows
+    const y1 = fs * 1.7, y2 = y1 + fs * (narrow ? 2.2 : 1.55);       // the second row sits below the evidence badge on a narrow picture
     const x0 = pad + (narrow ? 6 : 14);                              // leading edge of the plate
     const L = narrow ? w - 2 * pad - 18 : 0.47 * w - pad;            // px for one plate length; the same scale across and up
     const plateY = narrow ? 0.41 * h : 0.64 * h, viewTop = y2 + fs * 0.9;
@@ -100,7 +100,7 @@
     for (let x = X(0) + 4; x < Math.min(w - 4, X(1.08)); x += narrow ? 9 : 12) line(ctx, [[x, plateY + 1], [x - 5, plateY + 6]], theme.ink, 1.2);
     line(ctx, [[station, plateY + 1], [station, plateY + 8]], theme.ink, 2);
     text('wall: Vₓ = 0', pad, under, { bold: true });
-    text('x = L', station + 4, under, { align: 'right', color: theme.muted });
+    text('x = L', station - fs * 0.9, under, { align: 'right', color: theme.muted });
     // Labels in the plate view
     const viewLabel = viewTop + fs * 1.1;
     faded(ctx, 1 - smooth(40, 40.5, t), () => {
@@ -109,21 +109,22 @@
       arrow(ctx, tx, viewLabel - fs * 0.35, tx + (narrow ? 22 : 34), viewLabel - fs * 0.35, theme.ink, 1.5, 6);
     });
     faded(ctx, smooth(40.7, 41.2, t), () => text('outer picture', pad, viewLabel, { bold: true }));
-    faded(ctx, 1 - smooth(24.5, 25.2, t), () => {
-      const top99 = Y(ETA99 / Math.sqrt(Re));
-      text('slow layer', station - 6, top99 - 5, { align: 'right', bold: true });
-    });
+    // 'slow layer' is drawn after the magnifier, so its plate is not covered by that circle.
 
     /* ---------- magnifier and the stretched view ---------- */
     const r = narrow ? 12 : 18, mx = station - r * 0.2, my = plateY - r * 0.55;
     faded(ctx, smooth(25.5, 26.5, t), () => {
-      const corners = narrow ? [[gx0 - fs * 2.2, gy0 - fs * 2], [gx1, gy0 - fs * 2]] : [[gx0, gy0], [gx0, gy1]];
+      const corners = narrow ? [[gx0, gy0], [gx1, gy0]] : [[gx0, gy0], [gx0, gy1]];
       for (const [cx, cy] of corners) {
         const d = Math.hypot(cx - mx, cy - my);
         line(ctx, [[mx + (cx - mx) / d * r, my + (cy - my) / d * r], [cx, cy]], theme.muted, 1, [3, 4]);
       }
       ctx.beginPath(); ctx.arc(mx, my, r, 0, 2 * Math.PI); ctx.strokeStyle = theme.ink; ctx.lineWidth = 2.5; ctx.stroke();
       line(ctx, [[mx - r * 0.72, my - r * 0.72], [mx - r * 1.35, my - r * 1.35]], theme.ink, 4);
+    });
+    faded(ctx, 1 - smooth(24.5, 25.2, t), () => {
+      const x = 0.42, yEdge = ETA99 * Math.sqrt(x / Re);
+      text('slow layer', X(x), Y(yEdge) - fs * 1.15, { align: 'center', bold: true, plate: true });
     });
 
     /* ---------- profile graph at x = L ---------- */
@@ -141,12 +142,12 @@
     }));
     ticks([0.1, 0.2], 1 - smooth(26, 26.6, t), v => v.toFixed(1));
     ticks([2, 4, 6, 8], smooth(35.5, 36.1, t), v => String(v));
-    text('0', gx0 - 6, gy1 + fs * 0.35, { align: 'right' });
+    text('0', gx0 - fs * 0.85, gy1 + fs * 1.15, { align: 'right', plate: true });
     const head = gy0 - fs * 0.7;
-    faded(ctx, 1 - smooth(26, 26.6, t), () => text('y / L', gx0 - fs * 2.2, head, { bold: true }));
-    faded(ctx, smooth(26.8, 27.4, t), () => text('y / δ,  δ = L/√Re', gx0 - fs * 2.2, head, { bold: true }));
-    faded(ctx, 1 - smooth(40, 40.5, t), () => text('profile at x = L', gx1, head, { align: 'right', color: theme.muted }));
-    faded(ctx, smooth(40.7, 41.2, t), () => text('inner picture', gx1, head, { align: 'right', bold: true }));
+    faded(ctx, 1 - smooth(26, 26.6, t), () => text('y / L', gx0 - fs * 2.2, head, { bold: true, plate: true }));
+    faded(ctx, smooth(26.8, 27.4, t), () => text('y / δ,  δ = L/√Re', gx0 - fs * 2.2, head, { bold: true, plate: true }));
+    faded(ctx, 1 - smooth(40, 40.5, t), () => text('profile at x = L', gx1, head, { align: 'right', color: theme.muted, plate: true }));
+    faded(ctx, smooth(40.7, 41.2, t), () => text('inner picture', gx1 - 8, head - fs * 0.45, { align: 'right', bold: true, plate: true }));
 
     // One curve: the computed F'(η) at Reynolds number re, height (y/L) times the stretch re^(s/2).
     const STYLES = [[theme.eddy, 2.5, [8, 6]], [theme.ink, 2, [2, 5]], [theme.dye, 4, []]];

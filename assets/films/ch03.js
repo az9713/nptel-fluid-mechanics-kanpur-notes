@@ -55,7 +55,6 @@
       if (b > a) line(ctx, [[px(a), yc + lane * wall(a)], [px(b) + 1, yc + lane * wall(b)]], theme.muted, 1.4);
     }
     for (const side of [-1, 1]) line(ctx, xs.map(x => [px(x), yc + side * wall(x)]), theme.ink, 2.5);
-    text('16 mm', px(X0) + 2, yc + half + fs * 1.25, { color: theme.muted });
     text('4 mm', px(X1), yc + wall(L) + fs * 1.4, { align: 'right', color: theme.muted });
 
     /* gauges: a dial in the flow and a reading above */
@@ -92,19 +91,18 @@
     const py = v => bottom - v / 17 * (bottom - top);
     line(ctx, [[px(0), top], [px(0), bottom], [px(L), bottom]], theme.muted, 1);
     text('16', px(0) - 4, py(16) + fs * 0.5, { align: 'right', color: theme.muted });
-    text('0', px(0) - 4, bottom, { align: 'right', color: theme.muted });
+    text('0', px(0) - 8, bottom + fs * 1.2, { align: 'right', color: theme.muted });
     faded(ctx, 1 - smooth(27.4, 28, t), () => {
       const tx = s => px(0) + s / TRANSIT * (px(L) - px(0)), v = speed(GAUGE);
-      text('speed on each gauge (m/s)', px(0) + 6, top - 4, { color: theme.muted });
       text('time', px(L), bottom + fs * 1.2, { align: 'right', color: theme.muted });
       faded(ctx, 1 - smooth(12, 12.6, t), () => line(ctx, [[tx(0), py(v)], [tx(Math.min(t / SLOW, TRANSIT)), py(v)]], theme.accent, 2.5, [6, 4]));
       if (t > 13) {
         line(ctx, [[tx(0), py(v)], [tx(inside), py(v)]], theme.accent, 2.5, [6, 4]);
         line(ctx, Array.from({ length: 81 }, (_, i) => inside * i / 80).map(s => [tx(s), py(speed(position(s)))]), theme.dye, 2.5);
       }
+      text('speed on each gauge (m/s)', px(0) + 8, top + fs * 1.15, { color: theme.muted, plate: true });
     });
     faded(ctx, smooth(28, 28.6, t), () => {
-      text('speed at each position (m/s)', px(0) + 6, top - 4, { color: theme.muted });
       text('position', px(L), bottom + fs * 1.2, { align: 'right', color: theme.muted });
       line(ctx, Array.from({ length: 61 }, (_, i) => L * i / 60).map(x => [px(x), py(speed(x))]), theme.ink, 2);
       faded(ctx, X > L ? dropAlpha : 1, () => {
@@ -113,10 +111,11 @@
         const rise = slope(x) * (bottom - top) / 17 / ((px(L) - px(0)) / L), run = (narrow ? 26 : 45) / Math.hypot(1, rise);
         line(ctx, [[px(x) - run, y + run * rise], [px(x) + run, y - run * rise]], theme.dye, 2.5);
         // The connecting line leaves a gap for the title of the graph.
-        line(ctx, [[px(x), yc + wall(x)], [px(x), top - fs * 1.3]], theme.dye, 1, [2, 4]);
+        line(ctx, [[px(x), yc + wall(x)], [px(x), top - fs * 1.7]], theme.dye, 1, [2, 4]);
         line(ctx, [[px(x), top], [px(x), y]], theme.dye, 1, [2, 4]);
         ctx.beginPath(); ctx.arc(px(x), y, 4, 0, 2 * Math.PI); ctx.fillStyle = theme.dye; ctx.fill();
       });
+      text('speed at each position (m/s)', px(0) + 8, top - fs * 0.72, { color: theme.muted, plate: true });
     });
 
     /* bottom panel */
@@ -149,6 +148,8 @@
       text(`time in the nozzle: ${numbers.transit_ms.toFixed(2)} ms`, w / 2, y2 + fs * 0.1, { align: 'center', bold: true });
       text(`exit acceleration: ${numbers.exit_acceleration.toFixed(0)} m/s²`, w / 2, y3, { align: 'center', bold: true });
     });
+    // Above the travelling dial, so the inlet wall stays visible and the drop's leader misses the words.
+    text('16 mm', pad + 2, yMoving - radius - fs * 0.35, { color: theme.muted });
   }
 
   (window.FluidFilmData ||= []).push({
@@ -212,7 +213,7 @@
       line(ctx, pts, theme.dye, 4);
       faded(ctx, smooth(25, 25.6, t), () => {
         ctx.beginPath(); ctx.arc(...P(numbers.path_bend), 5, 0, 2 * Math.PI); ctx.fillStyle = theme.dye; ctx.fill();
-        text(at(numbers.path_bend), X(5) - 6, Y(0) - 8, { align: 'right', bold: true });
+        text(at(numbers.path_bend), X(5) - fs * 1.1, Y(0) - fs * 1.7, { align: 'right', bold: true, plate: true });
       });
     });
     // streakline: all released puffs, joined at one instant
@@ -222,7 +223,7 @@
       line(ctx, pts, theme.ink, 2.5, [8, 5]);
       faded(ctx, smooth(38.5, 39.1, t), () => {
         ctx.beginPath(); ctx.arc(...P(numbers.streak_bend), 5, 0, 2 * Math.PI); ctx.fillStyle = theme.ink; ctx.fill();
-        text(at(numbers.streak_bend), X(3.54) - 8, Y(3.54) - 8, { align: 'right', bold: true });
+        text(at(numbers.streak_bend), X(3.54) - fs * 1.8, Y(3.54) - fs * 2.8, { align: 'right', bold: true, plate: true });
       });
     });
     // streamline through the first puff, at this instant: y = x - 5
@@ -233,8 +234,8 @@
       ctx.beginPath(); ctx.arc(...p, t0 ? 4 : 6, 0, 2 * Math.PI);
       ctx.fillStyle = t0 ? theme.muted : theme.dye; ctx.fill(); ctx.strokeStyle = theme.ink; ctx.lineWidth = 1.2; ctx.stroke();
     }
-    faded(ctx, smooth(2, 3, t) * (1 - smooth(19.5, 20, t)), () => text('first puff', P(puff(0, s))[0], P(puff(0, s))[1] - 10, { align: 'center' }));
-    faded(ctx, smooth(48.6, 49.4, t), () => text(at(numbers.first_puff_10), X(8.54) - 8, Y(3.54) - 10, { align: 'right', bold: true }));   // above-left: clear of the 45° streamline
+    faded(ctx, smooth(2, 3, t) * (1 - smooth(19.5, 20, t)), () => text('first puff', P(puff(0, s))[0], P(puff(0, s))[1] - fs * 2.6, { align: 'center', plate: true }));
+    faded(ctx, smooth(48.6, 49.4, t), () => text(at(numbers.first_puff_10), X(8.54) - fs * 3.4, Y(3.54) - fs * 3.4, { align: 'right', bold: true, plate: true }));   // clear of the 45° streamline, including the label's corners
 
     // words and key: each line has its own style
     const KEYS = ['pathline: one puff, all times', 'streakline: all puffs, now', 'streamline: the wind, now'];
@@ -247,8 +248,8 @@
       text(words, kx + fs * 2.6, y);
     });
     faded(ctx, during(0.5, 20, t), () => {
-      text(s < TURN ? 'steady wind along x' : 'the wind is at 45° now', kx, ky);
-      faded(ctx, smooth(10.5, 11.2, t), () => text('every puff turns at once', kx, ky + step));
+      text(s < TURN ? 'steady wind along x' : 'the wind is at 45° now', kx, ky, { plate: true });
+      faded(ctx, smooth(10.5, 11.2, t), () => text('every puff turns at once', kx, ky + step, { plate: true }));
     });
     key(0, 20, [], theme.dye, 4, KEYS[0]);
     key(1, 34, [8, 5], theme.ink, 2.5, KEYS[1]);

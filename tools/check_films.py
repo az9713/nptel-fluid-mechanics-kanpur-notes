@@ -13,12 +13,14 @@ import re
 import subprocess
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 from build_book import ROOT, digest, original_body, read
 
 PILOT = {'L05', 'L22'}
 PHASE2 = PILOT | {'L03', 'X03', 'X05', 'L06', 'L07', 'L08', 'L20', 'L25', 'L26', 'X26', 'L27', 'L28', 'L29', 'L31', 'L32', 'X32'}
+BATCH_A = {'L01', 'L02', 'L04', 'L09', 'L10', 'L11', 'L12', 'L13', 'L14'}
+PHASE3 = PHASE2 | BATCH_A
 # Text that a film must show in each beat. Each string must also be in the storyboard of the plan.
 SHOWN = {
     'L05': [[], [], [], [], ['0.995', '15.915', '13.19', '50661']],
@@ -40,6 +42,15 @@ SHOWN = {
     'L31': [['no lift'], ['β = 0.5', '30°', '150°'], ['−75.40 N/m'], ['β = 1', 'β = 1.5', '2.618R'], ['2.618R']],
     'L32': [[], ['times the distance', 'two times the thickness'], [], ['1.72079', '0.664115'], ['0.332057', 'front edge']],
     'X32': [[], [], ['assumed Pohlhausen profile', '2 + Λ/6', 'Λ = −12'], ['2 + Λ/6', 'Λ = −12']],
+    'L01': [['Re = 20'], ['Re = 26'], ['40 to 47'], ['Re = 60'], ['Re = 100']],
+    'L02': [['1 mm'], [], ['0.573'], ['0.0313']],
+    'L04': [['1 m'], ['1 mm'], ['4905', '4.905'], []],
+    'L09': [['10 m/s', '60'], ['−3.927', '6.802'], ['7.854'], ['15.708', '180']],
+    'L10': [['zero'], [], [], []],
+    'L11': [['1 m/s'], [], [], ['−10', '10 rad/s', '0.1 m']],
+    'L12': [['five'], [], ['0.857143', 'five'], ['42.857', '8.571', '0.042857']],
+    'L13': [[], ['1.125', '0.5'], ['−1/4'], [], ['−0.75']],
+    'L14': [[], ['0.0017', '0.028', '0.44'], ['16', '2735'], ['7.1', '2.0', '8 mm']],
 }
 # Labels that the storyboard requires, with the film times at which they must be visible.
 ALWAYS = {'L05': [('slow motion', 0, 68)], 'X05': [('flow time', 0, 62)], 'L06': [('shear rate 0.1', 0, 66)],
@@ -57,6 +68,68 @@ RECORD = '''(() => {
   };
   window.__frame = (id, t) => { window.__texts = []; FluidFilms.seek(id, t); return window.__texts; };
   window.__pixels = id => document.querySelector(`#film-${id} .film-live canvas`).toDataURL();
+  // Compare the picture with its labels removed. A stroke or a hard edge inside a label box is a line on text.
+  // Four odd pixels catch a thin tick. The old count of eight missed a five-pixel tick through "x = L".
+  // where === 'print' reads canvas.film-print, the final picture. Otherwise the live picture.
+  window.__lineHits = (id, where) => {
+    const print = where === 'print';
+    const canvas = document.querySelector(print ? `#film-${id} canvas.film-print` : `#film-${id} .film-live canvas`);
+    const proto = CanvasRenderingContext2D.prototype, hooked = proto.fillText;
+    let texts;
+    if (print) {
+      window.__texts = [];
+      FluidFilms.repaintPrint(id);
+      texts = window.__texts.filter(x => x.alpha > 0.5 && String(x.s).trim());
+    } else texts = window.__texts.filter(x => x.alpha > 0.5 && String(x.s).trim());
+    // The print bitmap is 640 by 460 CSS pixels, not the displayed width (the element is often hidden).
+    const coordW = print ? 640 : canvas.clientWidth, coordH = print ? 460 : canvas.clientHeight;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const sx = canvas.width / coordW, sy = canvas.height / coordH;
+    proto.fillText = function () {};
+    try {
+      if (print) FluidFilms.repaintPrint(id);
+      else FluidFilms.seek(id, FluidFilms.state(id).t);
+      const hits = [];
+      for (const box of texts) {
+        const x0 = Math.max(0, Math.floor((box.l + 1) * sx)), y0 = Math.max(0, Math.floor((box.t + 1) * sy));
+        const x1 = Math.min(canvas.width, Math.ceil((box.r - 1) * sx)), y1 = Math.min(canvas.height, Math.ceil((box.b - 1) * sy));
+        if (x1 - x0 < 2 || y1 - y0 < 2) continue;
+        const data = ctx.getImageData(x0, y0, x1 - x0, y1 - y0).data, lum = [];
+        for (let i = 0; i < data.length; i += 4) {
+          if (data[i + 3] < 200) continue;
+          lum.push(0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]);
+        }
+        if (lum.length < 12) continue;
+        const sorted = lum.slice().sort((a, b) => a - b), med = sorted[sorted.length >> 1];
+        let odd = 0;
+        for (const v of lum) if (Math.abs(v - med) >= 26) odd++;
+        if (odd >= 4) hits.push(box.s);
+      }
+      return hits;
+    } finally {
+      proto.fillText = hooked;
+      if (print) FluidFilms.repaintPrint(id);
+    }
+  };
+  // L32 beat 2: the solid plate profile must actually be painted. Four points lie on that curve, between the arrows.
+  window.__plateInk = () => {
+    const pts = window.__plateCurve;
+    if (!pts || pts.length < 4) return false;
+    const canvas = document.querySelector('#film-L32 .film-live canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const sx = canvas.width / canvas.clientWidth, sy = canvas.height / canvas.clientHeight;
+    const hex = getComputedStyle(canvas).getPropertyValue('--film-dye').trim().replace('#', '');
+    const dr = parseInt(hex.slice(0, 2), 16), dg = parseInt(hex.slice(2, 4), 16), db = parseInt(hex.slice(4, 6), 16);
+    let hit = 0;
+    for (const [px, py] of pts) {
+      const x = Math.round(px * sx), y = Math.round(py * sy);
+      const data = ctx.getImageData(Math.max(0, x - 2), Math.max(0, y - 2), 5, 5).data;
+      for (let i = 0; i < data.length; i += 4) {
+        if (Math.abs(data[i] - dr) + Math.abs(data[i + 1] - dg) + Math.abs(data[i + 2] - db) < 50) { hit++; break; }
+      }
+    }
+    return hit >= 3;
+  };
 })()'''
 # Put a copy of each film in a second section, to test that only one film plays at a time.
 DUPLICATE = '''(() => {
@@ -900,8 +973,152 @@ def _ch16_ch16_check_x32(numbers):
     return bad
 
 
+def numbers_batch_a(fid, numbers):
+    """Phase 3 batch A. Each check uses a different method from the film."""
+    bad = []
+    if fid == 'L01':
+        vals = [46.2, 47.9, 47.0, 46.9, 47.2, 46.6, 47.0, 46.7, 46.9]
+        if numbers.get('critical') != vals or round(sum(vals) / 9, 1) != 46.9:
+            bad.append(f'critical Reynolds numbers {numbers.get("critical")}')
+        if numbers.get('band') != [40, 47] or numbers.get('shows_strouhal'):
+            bad.append('the band must be 40 to 47, with no Strouhal number on screen')
+        if any(k in numbers for k in ('strouhal', 'st', 'St')):
+            bad.append('a Strouhal number is stored')
+        for sample in numbers['push']:
+            sigma = (sample['re'] - 46.5) / 80
+            a, dt = sample['a0'], 1e-3
+            for _ in range(int(round((sample['t'] - sample['t0']) / dt))):
+                a += dt * sigma * a   # Euler, not the film's exponential
+            if abs(a - sample['a']) > 2e-3:
+                bad.append(f'push at Re {sample["re"]}: film {sample["a"]}, Euler {a}')
+            if sample['re'] < 46.5 and not sample['a'] < sample['a0'] * 0.2:
+                bad.append('the push at Re 26 does not die')
+            if sample['re'] > 46.5 and not sample['a'] > sample['a0'] * 2:
+                bad.append('the push at Re 60 does not grow')
+        return bad
+    if fid == 'L02':
+        def mid(ts, n=80):
+            s = 0.5
+            for k in range(1, n + 1):
+                s += (2 / math.pi) * ((-1) ** k) / k * math.sin(k * math.pi / 2) * math.exp(-k * k * math.pi * math.pi * ts)
+            return s
+        lo, hi = 0.2, 0.8
+        for _ in range(60):
+            mid_t = (lo + hi) / 2
+            lo, hi = (mid_t, hi) if mid(mid_t) < 0.495 else (lo, mid_t)
+        tstar = (lo + hi) / 2
+        water, air = tstar * 1e-6 / 8.567e-7, tstar * 1e-6 / 1.5689e-5
+        if abs(numbers['tstar'] - tstar) > 2e-4 or round(tstar, 4) != 0.4911:
+            bad.append(f't*: film {numbers["tstar"]}, series {tstar}')
+        if abs(numbers['water_s'] - water) > 5e-4 or abs(numbers['air_s'] - air) > 5e-5:
+            bad.append(f'times: film {numbers["water_s"]}, {numbers["air_s"]}; series {water}, {air}')
+        if round(water, 3) != 0.573 or abs(air - 0.0313) > 5e-5:
+            bad.append(f'plan rounding {water}, {air}')
+        return bad
+    if fid == 'L04':
+        for height, shown in zip((1, 1e-3, 0), numbers['differences']):
+            mine = 1000 * 9.81 * height / 2
+            if abs(shown - mine) > 1e-9:
+                bad.append(f'pressure difference at {height} m: film {shown}, wedge {mine}')
+        if [round(v, 3) for v in numbers['differences'][:2]] != [4905, 4.905]:
+            bad.append(f'displayed differences {numbers["differences"]}')
+        return bad
+    if fid == 'L09':
+        mdot = 1000 * math.pi * 0.01 ** 2 / 4 * 10
+        fx = mdot * 10 * (math.cos(math.radians(60)) - 1)
+        fy = mdot * 10 * math.sin(math.radians(60))
+        mag, back = math.hypot(fx, fy), 2 * mdot * 10
+        got = numbers['force_60']
+        if any(abs(a - b) > 1e-9 for a, b in zip(got, (fx, fy, mag))) or abs(numbers['force_180'] - back) > 1e-9:
+            bad.append(f'vane force: film {got}, {numbers["force_180"]}; momentum ({fx}, {fy}, {mag}), {back}')
+        if [round(v, 3) for v in (*got, numbers['force_180'])] != [-3.927, 6.802, 7.854, 15.708]:
+            bad.append('the plan rounding of the vane force')
+        return bad
+    if fid == 'L10':
+        # Opposing faces of a uniform stress cancel. A constant gradient does not.
+        side = 0.02
+        uniform = 5000 * side * side - 5000 * side * side
+        gradient = 2000 * side * side * side / (1000 * side ** 3)
+        if abs(numbers['net_force_uniform'] - uniform) > 1e-12 or abs(numbers['acceleration'] - gradient) > 1e-12:
+            bad.append(f'element: film force {numbers["net_force_uniform"]}, acceleration {numbers["acceleration"]}')
+        if numbers['gradient'] != 2000 or numbers['rho'] != 1000 or numbers['acceleration'] != 2:
+            bad.append('the chapter gradient is 2000 Pa/m and the acceleration is 2 m/s²')
+        return bad
+    if fid == 'L11':
+        omega, radius = 10, 0.1
+        speed, inward = omega * radius, -(omega ** 2) * radius
+        if abs(numbers['speed'] - speed) > 1e-12 or abs(numbers['acceleration'] - inward) > 1e-12:
+            bad.append(f'circle: film {numbers["speed"]}, {numbers["acceleration"]}; check {speed}, {inward}')
+        if numbers['omega'] != 10 or numbers['radius'] != 0.1:
+            bad.append('the vessel wall is 10 rad/s at 0.1 m')
+        return bad
+    if fid == 'L12':
+        U, H2, H1, mu2, mu1 = 0.06, 0.001, 0.002, 0.02, 0.1
+        tau = U / (H2 / mu2 + H1 / mu1)
+        interface = tau * H2 / mu2
+        if any(abs(a - b) > 1e-9 for a, b in zip(
+                (numbers['stress'], numbers['interface'], numbers['slope_lower'], numbers['slope_upper']),
+                (tau, interface, tau / mu2, tau / mu1))):
+            bad.append(f'interface: film {numbers["stress"]}, {numbers["interface"]}, {numbers["slope_lower"]}, {numbers["slope_upper"]}')
+        if [round(v, 6) for v in (tau, interface, tau / mu2, tau / mu1)] != [0.857143, 0.042857, 42.857143, 8.571429]:
+            bad.append('the plan rounding of the interface')
+        return bad
+    if fid == 'L13':
+        def speed(eta, pi):
+            return (1 + eta) / 2 + pi * (1 - eta * eta)
+        # Trapezoid of the profile, against the film's closed integral.
+        def flow(pi, n=400):
+            step = 2 / n
+            total = 0.5 * (speed(-1, pi) + speed(1, pi))
+            for i in range(1, n):
+                total += speed(-1 + i * step, pi)
+            return total * step
+        if abs(numbers['max_at_half'] - speed(0.5, 0.5)) > 1e-12 or abs(speed(0.5, 0.5) - 1.125) > 1e-12:
+            bad.append(f'maximum {numbers["max_at_half"]}')
+        wall = lambda pi: 0.5 + 2 * pi
+        if abs(wall(numbers['reversal_pi']) ) > 1e-12 or numbers['reversal_pi'] != -0.25:
+            bad.append(f'reversal at {numbers["reversal_pi"]}')
+        if abs(numbers['net_flow_zero'] - 0) > 1e-12 or abs(flow(-0.75)) > 1e-3:
+            bad.append(f'net flow {numbers["net_flow_zero"]}, trapezoid {flow(-0.75)}')
+        return bad
+    if fid == 'L14':
+        mu, rho, K = 8.537e-4, 996.556, -1000
+        def laminar(D):
+            R = D / 2
+            # Trapezoid of Q = ∫ 2π r V dr, V = Vmax (1 - (r/R)^2), Vmax = -K R^2 / (4 mu).
+            n, vmax = 800, -K * R * R / (4 * mu)
+            step = R / n
+            q = sum(2 * math.pi * (i + 0.5) * step * vmax * (1 - ((i + 0.5) / n) ** 2) * step for i in range(n))
+            vavg = q / (math.pi * R * R)
+            return q * 60000, vavg, vavg * D / (mu / rho)
+        shown = {0.001: 0.0017, 0.002: 0.028, 0.004: 0.44, 0.008: 7.1}
+        for D, label in shown.items():
+            q, _, re = laminar(D)
+            if abs(numbers['laminar_L_per_min'][str(D)] - q) > 0.002 * max(q, 1e-6):
+                bad.append(f'laminar {D}: film {numbers["laminar_L_per_min"][str(D)]}, integral {q}')
+            if round(q, 4 if D == 0.001 else 3 if D == 0.002 else 2 if D == 0.004 else 1) != label:
+                bad.append(f'plan rounding at {D}: {q}')
+        if round(laminar(0.004)[2]) != 2735:
+            bad.append(f'Re at 4 mm {laminar(0.004)[2]}')
+        # Blasius iteration, a fixed-point loop rather than the film's direct substitution.
+        D, V = 0.008, 0.5
+        for _ in range(40):
+            re = V * D / (mu / rho)
+            cf = 0.0791 * re ** -0.25
+            V = math.sqrt(1000 * D / (2 * cf * rho))
+        q = V * math.pi * (D / 2) ** 2 * 60000
+        if abs(numbers['turbulent_8mm_L_per_min'] - q) > 0.02 or abs(round(q, 1) - 2.0) > 0.05:
+            bad.append(f'turbulent 8 mm: film {numbers["turbulent_8mm_L_per_min"]}, iteration {q}')
+        if numbers.get('four_mm_laminar_certain'):
+            bad.append('4 mm laminar flow is not certain')
+        return bad
+    return ['no number check is written for this film']
+
+
 def check_numbers(fid, numbers):
     """Calculate the planned numbers again, with a different method where that is possible."""
+    if fid in BATCH_A:
+        return numbers_batch_a(fid, numbers)
     if fid in ('L32', 'X32'):
         return numbers_ch16(fid, numbers)
     if fid in ('L31',):
@@ -1061,6 +1278,16 @@ def check_film(page, fid, plan, fail):
             t = i / 2
             texts = page.evaluate('([i, t]) => __frame(i, t)', [fid, t])
             problems |= text_problems(texts, w, h)
+            for label in page.evaluate('i => __lineHits(i)', fid):
+                # Every film in the run fails on a crossed label. The only skip is a named label, not a film.
+                if (fid, label) in LINE_EXEMPT:
+                    continue
+                key = (fid, w, bool(large), label)
+                if key in LINE_SEEN:
+                    continue
+                LINE_SEEN.add(key)
+                LINE_FLAGS.append({'id': fid, 'width': w, 'large': bool(large), 't': t, 'label': label})
+                problems.add(f'a line crosses the label {label!r}')
             clear = [x['s'] for x in texts if x['alpha'] > 0.5]
             if film['label'] not in clear:
                 problems.add('the evidence label is not visible')
@@ -1075,6 +1302,8 @@ def check_film(page, fid, plan, fail):
             for word in words:
                 if not any(word in s for s in seen[k]):
                     fail(f'beat {k + 1} does not show {word!r}')
+        if fid == 'L32' and not page.evaluate("() => { window.__frame('L32', 20); return window.__plateInk(); }"):
+            fail(f'plate profile curves are not drawn (picture {w} px{", large text" if large else ""})')
         if large:
             page.locator('#text-toggle').click()
 
@@ -1262,6 +1491,18 @@ def check_stills(page, fid, plan, fail):
         fail(f'reduced motion: {len(set(pictures))} different pictures for {len(plan["beats"])} beats')
 
 
+def check_print_lines(page, fid, fail):
+    """The same line-on-label test as the live picture, on the print canvas."""
+    for label in page.evaluate('i => __lineHits(i, "print")', fid):
+        if (fid, label) in LINE_EXEMPT:
+            continue
+        key = (fid, 'print', label)
+        if key not in LINE_SEEN:
+            LINE_SEEN.add(key)
+            LINE_FLAGS.append({'id': fid, 'width': 640, 'large': False, 't': 'print', 'label': label})
+        fail(f'print: a line crosses the label {label!r}')
+
+
 def check_print(page, fid, plan, fail):
     figure = page.locator(f'#film-{fid}')
     page.emulate_media(media='print')
@@ -1279,6 +1520,7 @@ def check_print(page, fid, plan, fail):
     if not same:
         fail('print: the picture is not the final picture of the film')
     page.emulate_media(media='screen')
+    check_print_lines(page, fid, fail)
 
 
 PAGE_STATE = '''() => {
@@ -1296,10 +1538,19 @@ PAGE_STATE = '''() => {
 }'''
 
 
+# A line through a label fails the run for every film the checker covers. There is no film list and no batch list.
+# A named label may be exempt, with the reason on that label alone.
+LINE_EXEMPT = {
+    ('L22', 'ρ'): 'highlight rectangle drawn around the symbol, not a stroke through the letter',
+}
+LINE_FLAGS = []
+LINE_SEEN = set()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--phase', choices=('pilot', '2', 'all'), default='pilot',
-                        help='pilot: L05 and L22. 2: the pilot and the 16 films of phase 2. all: the 38 films of the map')
+    parser.add_argument('--phase', choices=('pilot', '2', '3', 'all'), default='pilot',
+                        help='pilot: L05 and L22. 2: the pilot and the 16 films of phase 2. 3: phase 2 plus batch A. all: the 38 films of the map')
     parser.add_argument('--only', help='comma-separated film IDs: check only these films of the phase (a partial run)')
     parser.add_argument('--font', help='use this font on the pictures, to test the layout on other systems')
     parser.add_argument('--skip-flash', action='store_true', help='do not run the flash test (it seek-renders every frame of every film)')
@@ -1307,11 +1558,14 @@ def main():
     parser.add_argument('--flash-log', help='folder: write flash_<ID>_<width>_<theme>_<fps>.txt and flash_summary.txt there')
     args = parser.parse_args()
     flash_rows = []
+    LINE_FLAGS.clear()
+    LINE_SEEN.clear()
     plans = parse_plan()
     failures = []
+    phases = {'pilot': PILOT, '2': PHASE2, '3': PHASE3}
     if len(plans) != 38 or any(not p['beats'] for p in plans.values()):
         failures.append(f'plan: {len(plans)} films were read, expected 38')
-    wanted = {k: v for k, v in plans.items() if args.phase == 'all' or k in {'pilot': PILOT, '2': PHASE2}[args.phase]}
+    wanted = {k: v for k, v in plans.items() if args.phase == 'all' or k in phases[args.phase]}
     if args.only:
         only = set(args.only.split(','))
         if only - set(wanted):
@@ -1366,7 +1620,12 @@ def main():
             for width in (1280, 390):
                 where = f'{path.name[:10]} at {width} px'
                 page = open_page(path, width, where)
-                found = page.evaluate(PAGE_STATE)
+                try:
+                    found = page.evaluate(PAGE_STATE)
+                except PlaywrightError as error:
+                    failures.append(f'{where}: script error: {error}')
+                    page.context.close()
+                    continue
                 # A film of the map that is outside this run (a later phase, or not in --only) is checked by that run.
                 found['films'] = [f for f in found['films'] if f[0] in wanted or f[0] not in plans]
                 if sorted(map(tuple, found['films'])) != sorted((k, v['section']) for k, v in films.items()):
@@ -1376,25 +1635,37 @@ def main():
                 present = {k: v for k, v in films.items() if k in dict(found['films'])}
                 for fid, plan in present.items():
                     fail = lambda message, f=fid: failures.append(f'{where}, {f}: {message}')
-                    check_playback(page, fid, fail)
-                    check_controls(page, fid, fail)
-                    check_film(page, fid, plan, fail)
-                    if not args.font:   # the print picture is drawn at load, before the test font
-                        check_print(page, fid, plan, fail)
+                    try:
+                        check_playback(page, fid, fail)
+                        check_controls(page, fid, fail)
+                        check_film(page, fid, plan, fail)
+                        if not args.font:   # the print picture is drawn at load, before the test font
+                            check_print(page, fid, plan, fail)
+                        else:
+                            check_print_lines(page, fid, fail)
+                    except PlaywrightError as error:
+                        failures.append(f'{where}, {fid}: script error: {error}')
                 page.context.close()
                 if not present:
                     continue
                 page = open_page(path, width, where + ', reduced motion', reduced_motion='reduce')
                 for fid, plan in present.items():
-                    check_stills(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
-                    if not args.font:
-                        check_print(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}, reduced motion: {message}'))
+                    try:
+                        check_stills(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                        if not args.font:
+                            check_print(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}, reduced motion: {message}'))
+                    except PlaywrightError as error:
+                        failures.append(f'{where}, {fid}: script error: {error}')
                 page.context.close()
                 for theme in () if args.skip_flash or args.font else ('light', 'dark'):
                     page = open_page(path, width, f'{where}, flash, {theme}', "localStorage.setItem('book-light', '%s')" % str(theme == 'light').lower())
                     for fid in present:
                         for fps in map(int, args.flash_fps.split(',')):
-                            r = page.evaluate(FLASH, [fid, fps])
+                            try:
+                                r = page.evaluate(FLASH, [fid, fps])
+                            except PlaywrightError as error:
+                                failures.append(f'{where}, {fid}: script error: {error}')
+                                continue
                             row = f'{fid} {width} {theme} {fps} fps: worst 341x256 window {100 * r["worst"]:.2f}% at {r["at"]:.2f} s, whole picture {100 * r["whole"]:.2f}% at {r["wholeAt"]:.2f} s'
                             print(row, flush=True)
                             flash_rows.append((fid, width, theme, fps, r))
@@ -1406,14 +1677,20 @@ def main():
                 for fid, plan in present.items():
                     other = next(i for i in re.findall(r'<h2 id="([^"]+)"', read(path)) if i != plan['section'])
                     page = open_page(path, width, where + ', two films', DUPLICATE % other)
-                    check_pair(page, fid, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                    try:
+                        check_pair(page, fid, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                    except PlaywrightError as error:
+                        failures.append(f'{where}, {fid}: script error: {error}')
                     page.context.close()
             # The plan designs for a picture of 278 px. A 312 px window gives that width.
             for fid, plan in films.items():
                 where = f'{path.name[:10]} with a 278 px picture'
                 page = open_page(path, 312, where)
-                if page.locator(f'#film-{fid}').count():
-                    check_film(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                try:
+                    if page.locator(f'#film-{fid}').count():
+                        check_film(page, fid, plan, lambda message, f=fid: failures.append(f'{where}, {f}: {message}'))
+                except PlaywrightError as error:
+                    failures.append(f'{where}, {fid}: script error: {error}')
                 page.context.close()
             print(f'{path.name[:10]}: checked, films {sorted(films) or "none"}')
         browser.close()
@@ -1422,6 +1699,18 @@ def main():
         lines = ['film width theme fps | worst window % | at s | whole picture % | at s']
         lines += [f'{f} {w} {th} {fps} | {100 * r["worst"]:.2f} | {r["at"]:.2f} | {100 * r["whole"]:.2f} | {r["wholeAt"]:.2f}' for f, w, th, fps, r in sorted(flash_rows, key=lambda x: x[:4])]
         (Path(args.flash_log) / 'flash_summary.txt').write_text('\n'.join(lines) + '\n', encoding='utf-8')
+    flagged = sorted({item['id'] for item in LINE_FLAGS})
+    if LINE_FLAGS:
+        print('Line-on-label failures:')
+        for item in LINE_FLAGS:
+            text = item['label'].encode('ascii', 'backslashreplace').decode()
+            if item['t'] == 'print':
+                print(f"  {item['id']} print picture: {text}")
+            else:
+                print(f"  {item['id']} at {item['width']} px{', large text' if item['large'] else ''}, {item['t']} s: {text}")
+        print('Flagged films:', ', '.join(flagged))
+    else:
+        print('Line-on-label check: no label is crossed.')
     failures = list(dict.fromkeys(failures))
     for line in failures:
         print('FAIL', line.encode('ascii', 'backslashreplace').decode())

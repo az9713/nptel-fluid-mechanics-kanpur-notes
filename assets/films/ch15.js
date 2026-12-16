@@ -135,7 +135,7 @@
     const tag = (s, x, y, o = {}) => {
       ctx.font = `${o.bold ? 700 : 400} ${fs}px ${ctx.filmFont}`;
       const width = ctx.measureText(s).width, left = o.align === 'right' ? x - width : o.align === 'center' ? x - width / 2 : x;
-      faded(ctx, 0.85, () => { ctx.fillStyle = theme.panel; ctx.fillRect(left - 3, y - fs * 0.85, width + 6, fs * 1.15); });
+      ctx.fillStyle = theme.panel; ctx.fillRect(left - 3, y - fs * 0.85, width + 6, fs * 1.15);
       text(s, x, y, o);
     };
 
@@ -205,7 +205,11 @@
       for (const [side, v] of [[1, wallV(beta, Math.PI / 2)], [-1, wallV(beta, 1.5 * Math.PI)]]) {
         const ux = -side * v / U * 0.25;                  // half the arrow in R: Vθ < 0 at the top points toward +x
         if (Math.abs(ux) * S > 3) arrow(ctx, X(-ux), Y(side * 1.2), X(ux), Y(side * 1.2), theme.eddy, 2.2, stacked ? 7 : 9);
-        text(`${num(Math.abs(v), 0)} m/s`, X(0), Y(side * 0.6) + fs * 0.35, { align: 'center', color: theme.ink });
+        const speedText = `${num(Math.abs(v), 0)} m/s`;
+        ctx.font = `400 ${fs}px ${ctx.filmFont}`;
+        const outside = ctx.measureText(speedText).width > S * 1.15;
+        const yLabel = outside ? (side > 0 ? Y(1.45) - fs * 0.2 : Y(-1.45) + fs * 1.2) : Y(side * 0.6) + fs * 0.35;
+        text(speedText, X(0), yLabel, { align: 'center', color: theme.ink, plate: outside });
       }
     });
     // the circulation Γ, counterclockwise, as a ring with an arrowhead in the middle of the cylinder
@@ -241,12 +245,12 @@
     for (const [mx, my] of marks) { ctx.beginPath(); ctx.arc(X(mx), Y(my), stacked ? 4 : 5, 0, TAU); ctx.fillStyle = theme.accent; ctx.fill(); ctx.strokeStyle = theme.ink; ctx.lineWidth = 1.5; ctx.stroke(); }
     faded(ctx, (1 - smooth(0.7, 0.8, beta)) * (1 - pressure), () => {   // the angle beside each point, while the two points are apart
       const deg = Math.round(thetaS * 180 / Math.PI);
-      tag(`${deg}°`, X(1.55 * Math.cos(thetaS)), Y(1.55 * Math.sin(thetaS)) + fs * 0.35, { align: 'center', bold: true });
-      tag(`${180 - deg}°`, X(-1.55 * Math.cos(thetaS)), Y(1.55 * Math.sin(thetaS)) + fs * 0.35, { align: 'center', bold: true });
+      tag(`${deg}°`, X(2.15 * Math.cos(thetaS)), Y(2.15 * Math.sin(thetaS)) + fs * 0.35, { align: 'center', bold: true });
+      tag(`${180 - deg}°`, X(-2.15 * Math.cos(thetaS)), Y(2.15 * Math.sin(thetaS)) + fs * 0.35, { align: 'center', bold: true });
     });
-    faded(ctx, smooth(1.05, 1.15, beta), () => tag(`${num(rs, 3)}R`, X(0) + 10, Y(rs) + fs * 0.35, { bold: true }));
-    faded(ctx, smooth(0.3, 1, t) * (1 - smooth(9.5, 10.5, t)), () => text('mirror line', X(EXX) - 6, Y(0) - 8, { align: 'right', color: theme.muted }));
-    faded(ctx, smooth(55.5, 56.5, t), () => tag('separatrix', X(0) - 14, Y(rs) + fs * 0.35, { align: 'right', color: theme.accent, bold: true }));
+    faded(ctx, smooth(1.05, 1.15, beta), () => tag(`${num(rs, 3)}R`, X(0) + fs * 1.4, Y(rs) - fs * 1.2, { bold: true }));
+    faded(ctx, smooth(0.3, 1, t) * (1 - smooth(9.5, 10.5, t)), () => text('mirror line', X(-EXX) + 4, Y(0) + fs * 1.55, { color: theme.muted, plate: true }));
+    faded(ctx, smooth(55.5, 56.5, t), () => tag('separatrix', X(0) - fs * 1.5, Y(rs) - fs * 1.2, { align: 'right', color: theme.accent, bold: true }));
 
     /* readings */
     const rows = [], row = (slot, s, a = 1, o = {}) => rows.push([slot, s, a, o]);
