@@ -236,11 +236,11 @@
     faded(ctx, smooth(36.2, 37, t) * (1 - smooth(39.2, 39.8, t)), () => text('α = 2', pad, base, { bold: true }));
     faded(ctx, smooth(40, 40.5, t) * (1 - smooth(41.6, 42, t)), () => {
       text('n = 7', pad, base, { bold: true });
-      text('1.3207', pad, base + fs * 1.35, { bold: true });
+      text('α = 1.3207', pad, base + fs * 1.35, { bold: true });
     });
     faded(ctx, smooth(44.2, 44.7, t), () => {
       text('n = 50', pad, base, { bold: true });
-      text('1.0464', pad, base + fs * 1.35, { bold: true });
+      text('α = 1.0464', pad, base + fs * 1.35, { bold: true });
     });
   }
 
@@ -353,16 +353,16 @@
     });
     const base = foot + fs * 1.15;
     faded(ctx, smooth(3, 6, t) * (1 - smooth(9, 10, t)), () => {
-      text('500 W', pad, base, { bold: true });
-      text('18.8207 m/s', pad, base + fs * 1.35);
+      text('shaft 500 W', pad, base, { bold: true });
+      text('speed 18.8207 m/s', pad, base + fs * 1.35);
     });
-    faded(ctx, smooth(14, 17, t) * (1 - smooth(21, 22, t)), () => text('−265.665 Pa', pad, base, { bold: true }));
-    faded(ctx, smooth(27, 29, t) * (1 - smooth(34.4, 35.4, t)), () => text('4000 W', pad, base, { bold: true }));
+    faded(ctx, smooth(14, 17, t) * (1 - smooth(21, 22, t)), () => text('suction −265.665 Pa', pad, base, { bold: true }));
+    faded(ctx, smooth(27, 29, t) * (1 - smooth(34.4, 35.4, t)), () => text('power 4000 W', pad, base, { bold: true }));
     faded(ctx, smooth(37.2, 39, t), () => {
-      text('500 W', pad, base, { bold: true });
-      text('8×', pad + 60, base, { bold: true });
-      text('4000 W', pad + 100, base, { bold: true });
-      text('37.641 m/s', pad, base + fs * 1.35, { bold: true });
+      text('shaft 500 W', pad, base, { bold: true });
+      text('8×', pad + 130, base, { bold: true });
+      text('power 4000 W', pad, base + fs * 1.35, { bold: true });
+      text('speed 37.641 m/s', pad, base + fs * 2.7, { bold: true });
     });
   }
 

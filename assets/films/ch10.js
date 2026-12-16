@@ -246,7 +246,7 @@
     const { w, h, fs } = size, { smooth, faded, line, hash } = kit;
     const text = textOf(ctx, kit, theme, fs);
     const { top, foot, pad } = frame(ctx, w, h, fs, 'Constructed', 2);
-    const plotL = pad, plotR = w - pad, plotT = top + fs * 1.6, plotB = foot - 8;
+    const plotL = pad + 14, plotR = w - pad, plotT = top + fs * 1.6, plotB = foot - 8;
     plate(ctx, theme, pad, top, fs * 8.4, fs * 1.45);
     text('synthetic', pad + 6, top + fs * 1.05, { bold: true });
     const X = u => plotL + (plotR - plotL) * u;
@@ -279,9 +279,9 @@
     const blocks = [['drag', 'M L T⁻²'], ['density', 'M L⁻³'], ['speed', 'L T⁻¹'], ['diameter', 'L']];
     const showBlocks = smooth(12, 15, t) * (1 - smooth(26, 27.5, t));
     faded(ctx, showBlocks, () => {
-      const bw = (w - 2 * pad - 8) / 2, bh = fs * 3.3;
+      const bw = (plotR - plotL - 28) / 2, bh = fs * 3.3;
       blocks.forEach((b, i) => {
-        const x = pad + (i % 2) * (bw + 8), y = plotT + 6 + Math.floor(i / 2) * (bh + 8);
+        const x = plotL + 12 + (i % 2) * (bw + 8), y = plotT + 6 + Math.floor(i / 2) * (bh + 8);
         const arrive = smooth(12 + i * 1.6, 14.5 + i * 1.6, t);
         if (arrive < 0.05) return;
         ctx.save();
@@ -298,7 +298,7 @@
     });
     // Viscosity has dimensions M L⁻¹ T⁻¹. Shown while that group is built.
     faded(ctx, smooth(28, 30, t) * (1 - smooth(37.2, 38.4, t)), () => {
-      const bw = Math.min(168, w - 2 * pad), bh = fs * 3.3, x = pad, y = plotT + 8;
+      const bw = Math.min(168, plotR - plotL - 16), bh = fs * 3.3, x = plotL + 12, y = plotT + 8;
       ctx.fillStyle = theme.panel;
       ctx.fillRect(x, y, bw, bh);
       ctx.strokeStyle = theme.ink;
@@ -308,9 +308,11 @@
       text('M L⁻¹ T⁻¹', x + 6, y + fs * 2.6, { color: theme.muted });
     });
     const base = foot + fs * 1.15;
-    faded(ctx, smooth(20, 23, t) * (1 - smooth(26, 27.2, t)), () => text('(−1, −2, −2)', pad, base, { bold: true }));
-    faded(ctx, smooth(30, 33, t) * (1 - smooth(38.5, 39.6, t)), () => text('(−1, −1, −1)', pad, base, { bold: true }));
-    faded(ctx, smooth(42, 45, t), () => text('one curve', pad, base));
+    text('Cd, unit 1', pad, base);
+    text('Re, unit 1', w * 0.55, base);
+    faded(ctx, smooth(20, 23, t) * (1 - smooth(26, 27.2, t)), () => text('(−1, −2, −2)', pad, base + fs * 1.35, { bold: true }));
+    faded(ctx, smooth(30, 33, t) * (1 - smooth(38.5, 39.6, t)), () => text('(−1, −1, −1)', pad, base + fs * 1.35, { bold: true }));
+    faded(ctx, smooth(42, 45, t), () => text('one curve', pad, base + fs * 1.35));
   }
 
   (window.FluidFilmData ||= []).push({
@@ -338,8 +340,8 @@
   function drawL21(ctx, t, size, theme, kit) {
     const { w, h, fs } = size, { smooth, faded, line } = kit;
     const text = textOf(ctx, kit, theme, fs);
-    const { top, foot, pad } = frame(ctx, w, h, fs, 'Constructed', 2);
-    const plotT = top + fs * 1.6, plotB = foot - 6, plotL = pad + fs * 0.4, plotR = w - pad;
+    const { top, foot, pad } = frame(ctx, w, h, fs, 'Constructed', 3);
+    const plotT = top + fs * 1.6, plotB = foot - 6, plotL = pad + 14, plotR = w - pad;
     plate(ctx, theme, pad, top, fs * 8.4, fs * 1.45);
     text('synthetic', pad + 6, top + fs * 1.05, { bold: true });
     const zoom = smooth(12, 22, t);
@@ -378,12 +380,14 @@
       }
     });
     const base = foot + fs * 1.15;
+    text('C, unit 1', pad, base);
+    text('s = Re/Re_p', w - pad, base, { align: 'right' });
     faded(ctx, smooth(25, 28, t) * (1 - smooth(35, 36, t)), () => {
-      text('A 0.020800', pad, base, { bold: true });
-      text('B 0.036885', pad, base + fs * 1.35, { bold: true });
-      text('ratio 1.77', w * 0.55, base, { bold: true });
+      text('A 0.020800', pad, base + fs * 1.35, { bold: true });
+      text('B 0.036885', pad, base + fs * 2.7, { bold: true });
+      text('ratio 1.77', w * 0.55, base + fs * 1.35, { bold: true });
     });
-    faded(ctx, smooth(39, 42, t), () => text('new point', pad, base));
+    faded(ctx, smooth(39, 42, t), () => text('new point', pad, base + fs * 1.35));
   }
 
   (window.FluidFilmData ||= []).push({

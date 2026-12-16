@@ -313,20 +313,24 @@
     return [vr * ct - vt * st, vr * st + vt * ct];
   }
   function trace(y0) {
-    const pts = [];
+    const parts = [[]];
     let x = -3.4, y = y0;
-    for (let n = 0; n < 100 && x < 3.6; n++) {
-      pts.push([x, y]);
+    for (let n = 0; n < 180 && x < 3.6; n++) {
       const r = Math.hypot(x, y);
-      if (r < 1.08) { x += 0.08; continue; }
+      if (r < 1.28) {
+        x += 0.05;
+        if (parts[parts.length - 1].length) parts.push([]);
+        continue;
+      }
+      parts[parts.length - 1].push([x, y]);
       const [vx, vy] = field(x, y);
       const sp = Math.hypot(vx, vy) || 1;
-      x += 0.08 * vx / sp;
-      y += 0.08 * vy / sp;
+      x += 0.05 * vx / sp;
+      y += 0.05 * vy / sp;
     }
-    return pts;
+    return parts.filter(p => p.length > 1);
   }
-  const flows = [0.15, 0.55, 1.15, 1.9].flatMap(y => [trace(y), trace(-y)]);
+  const flows = [0.15, 0.55, 1.15, 1.9].flatMap(y => [...trace(y), ...trace(-y)]);
   const l30 = { cp_front: 1, cp_shoulder: -3, cp_rear: 1, zero_deg: 30 };
 
   function drawL30(ctx, t, size, theme, kit) {
@@ -338,16 +342,22 @@
     const scale = Math.min((w - 2 * pad) / 8, (bandB - bandT) / 5);
     const map = (x, y) => [cx + x * scale, cy - y * scale];
     const wake = smooth(49, 54, t);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    ctx.arc(cx, cy, scale + 1.5, 0, Math.PI * 2, true);
+    ctx.clip('evenodd');
     flows.forEach(pts => {
-      const drawn = pts.filter(p => wake < 0.5 || p[0] < 0.2).map(p => map(p[0], p[1]));
+      const drawn = pts.filter(p => wake < 0.5 || p[0] < 0.15).map(p => map(p[0], p[1]));
       if (drawn.length > 1) line(ctx, drawn, theme.ink, 1.5);
     });
-    ctx.fillStyle = theme.panel;
+    ctx.restore();
     ctx.beginPath();
     ctx.arc(cx, cy, scale, 0, Math.PI * 2);
+    ctx.fillStyle = theme.panel;
     ctx.fill();
-    ctx.strokeStyle = theme.ink;
     ctx.lineWidth = 2;
+    ctx.strokeStyle = theme.ink;
     ctx.stroke();
     // One parcel along the upper surface, from the front (θ = π) to the rear (θ = 0). One pass.
     const ang = Math.PI * (1 - smooth(2, 36, t));
@@ -371,15 +381,14 @@
       [1, -1].forEach(sign => {
         const ang = sign * 0.95;
         const x0 = Math.cos(ang), y0 = Math.sin(ang);
-        line(ctx, [map(x0, y0), map(2.35, sign * 1.45)], theme.eddy, 2);
+        line(ctx, [map(x0, y0), map(2.35, sign * 1.45)], theme.eddy, 2, [6, 4]);
       });
       ctx.restore();
     });
     const base = foot + fs * 1.15;
     faded(ctx, smooth(2, 4, t) * (1 - smooth(9.5, 10.5, t)), () => text('Cp = 1', pad, base, { bold: true }));
-    faded(ctx, smooth(14, 16, t) * (1 - smooth(22.5, 23.5, t)), () => text('−3', pad, base, { bold: true }));
-    faded(ctx, smooth(26, 28, t) * (1 - smooth(35, 36, t)), () => text('30°', pad, base, { bold: true }));
-    faded(ctx, smooth(50, 53, t), () => text('Illustration', pad, base, { bold: true }));
+    faded(ctx, smooth(14, 16, t) * (1 - smooth(22.5, 23.5, t)), () => text('shoulder Cp = −3', pad, base, { bold: true }));
+    faded(ctx, smooth(26, 28, t) * (1 - smooth(35, 36, t)), () => text('Cp = 0 at 30°', pad, base, { bold: true }));
   }
 
   (window.FluidFilmData ||= []).push({
@@ -395,7 +404,7 @@
     ],
     notes: [
       'Exact for the ideal flow. With the chapter angle measured from the rear stagnation, Cp = 1 − 4 sin²θ. That is 1 at the front and the rear, −3 at the shoulders, and 0 at 30° and 150°. The surface speed is 2U sinθ, so the shoulder speed is 2U. The pressure integral (15.5) is exactly zero.',
-      'The streamlines are the potential flow ψ = U(r − R²/r) sinθ, traced from the velocity. The last picture fades the rear streamlines and draws a wake outline. That outline is a drawing, so it carries the extra label Illustration. The evidence label on the film stays Exact, because the pressures and the zero drag are the ideal solution.',
+      'The streamlines are the potential flow ψ = U(r − R²/r) sinθ, traced from the velocity and kept off the cylinder, so the outline is one stroke. The last picture fades the rear streamlines and draws a dashed separation sketch. The evidence label stays Exact on every beat: the pressures, the streamlines and the zero drag are the ideal solution, and the picture does not add a second evidence word.',
     ],
     sources: ['Chapter 15, equations (15.4) and (15.5), and the ideal-flow discussion in that section.'],
   });
