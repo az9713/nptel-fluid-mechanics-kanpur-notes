@@ -262,4 +262,84 @@
       'The circle has its centre at −100 Pa and the radius 36.06 Pa. The two cuts without shear have the normal stresses −63.94 Pa and −136.06 Pa.',
       'The tetrahedron uses the full state of the chapter\'s check, whose x-y part is the state above: rows (−120, 30, 0), (30, −80, 10), (0, 10, −100) Pa, and the sloping face n = (1, 2, 2)/3. The traction on that face is (−20, −36.67, −60) Pa. The arrows show each face force divided by the area of the sloping face, so they keep their length as the tetrahedron shrinks.',
     ],
-  });})();
+  });
+
+  /* ---------- L04: why pressure has no direction ---------- */
+  const RHO4 = 1000, G4 = 9.81;
+  const l04 = { differences: [1, 1e-3, 0].map(h => RHO4 * G4 * h / 2) };
+
+  function drawL04(ctx, t, size, theme, kit) {
+    const { w, h, narrow, fs } = size, { smooth, lerp, line, arrow } = kit;
+    const pad = narrow ? 8 : 16;
+    const scene = narrow
+      ? { x0: pad, y0: fs * 2.2, x1: w - pad, y1: h * 0.58, tx: pad, ty: h * 0.66 }
+      : { x0: pad, y0: fs * 2.6, x1: w * 0.58, y1: h - fs * 1.4, tx: w * 0.62, ty: fs * 3.6 };
+    // Each pressure value is drawn on the wedge it belongs to. The small wedge stays large enough to read.
+    let scale = 1, height = 'height 1 m', diff = '', note = 'weight shrinks faster';
+    if (t < 11) {
+      scale = 1; height = 'height 1 m'; note = 'three faces hold it';
+    } else if (t < 24) {
+      scale = lerp(1, 0.62, smooth(11, 22, t));
+      height = t < 16 ? 'height 1 m' : 'height 1 mm';
+      note = 'weight shrinks faster';
+    } else if (t < 28) {
+      scale = lerp(0.62, 1, smooth(24, 25.6, t));
+      height = 'height 1 m'; diff = 'difference 4905 Pa'; note = 'this wedge, 1 m';
+    } else if (t < 32) {
+      scale = lerp(1, 0.62, smooth(28, 29.6, t));
+      height = 'height 1 mm'; diff = 'difference 4.905 Pa'; note = 'this wedge, 1 mm';
+    } else if (t < 36) {
+      scale = lerp(0.62, 0.42, smooth(32, 33.6, t));
+      height = 'a point'; diff = 'difference 0 Pa'; note = 'the difference is zero';
+    } else {
+      scale = 0.55; height = 'height 1 mm'; diff = ''; note = 'equal on every face';
+    }
+    const spin = t < 36 ? 28 * Math.PI / 180 : lerp(20, 70, smooth(36.4, 45.5, t)) * Math.PI / 180;
+    const room = Math.min(scene.x1 - scene.x0, scene.y1 - scene.y0);
+    const depth = Math.max(fs * 5.2, room * 0.58 * scale);
+    const cx = (scene.x0 + scene.x1) / 2, cy = (scene.y0 + scene.y1) / 2;
+    const ax = cx - depth * 0.42, ay = cy + depth * 0.22;
+    const bx = ax + depth * 0.92, by = ay;
+    const hx = ax + depth * Math.cos(spin), hy = ay - depth * Math.sin(spin);
+    ctx.fillStyle = theme.water;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.lineTo(hx, hy); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = theme.ink; ctx.lineWidth = 2; ctx.stroke();
+    const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    const inward = (p, q, c) => {
+      const m = mid(p, q), vx = c[0] - m[0], vy = c[1] - m[1], len = Math.hypot(vx, vy) || 1;
+      const reach = fs * 2.15;
+      return [m[0], m[1], m[0] + vx / len * reach, m[1] + vy / len * reach];
+    };
+    [[[ax, ay], [bx, by]], [[bx, by], [hx, hy]], [[hx, hy], [ax, ay]]].forEach(([p, q]) => {
+      const a = inward(p, q, [cx, cy]);
+      arrow(ctx, a[2], a[3], a[0], a[1], theme.ink, 1.5, 7);
+    });
+    const weight = fs * (0.55 + 3.4 * scale * scale);
+    arrow(ctx, cx, cy, cx, cy + weight, theme.dye, 2, 7);
+    if (diff) {
+      const yb = scene.y0 + fs * 1.15;
+      const frac = diff.includes('4905') && !diff.includes('4.905') ? 1 : diff.includes('4.905') ? 0.46 : 0.08;
+      const x0 = scene.x0 + 10;
+      line(ctx, [[x0, yb], [x0 + (scene.x1 - scene.x0) * 0.42 * frac, yb]], theme.accent, 6);
+    }
+    [height, diff, note].forEach((row, i) => {
+      if (row) kit.text(ctx, row, scene.tx, scene.ty + i * fs * 1.95, { px: fs, plate: true });
+    });
+  }
+
+  (window.FluidFilmData ||= []).push({
+    id: 'L04', section: 'pascal', title: 'Why pressure has no direction',
+    question: 'Why is the pressure at a point the same in all directions?',
+    label: 'Exact', seconds: 46, numbers: l04, draw: drawL04,
+    beats: [
+      { from: 0, to: 11, still: 8, caption: 'Cut a wedge from still water. The pressure on three faces must hold its weight.' },
+      { from: 11, to: 24, still: 18, caption: 'Shrink the wedge. Its weight falls with volume, faster than the face forces, which fall with area.' },
+      { from: 24, to: 36, still: 30, caption: 'The pressure difference falls with size. At a point, it is zero.' },
+      { from: 36, to: 46, still: 44, caption: 'The angle of the wedge does not matter. Pressure in still fluid is equal in every direction.' },
+    ],
+    notes: [
+      'Equation (2.8) gives the difference of the two face pressures as ρ g δz / 2. The plan uses ρ = 1000 kg/m³ and g = 9.81 m/s², so the difference is 4905 Pa on a wedge 1 m high and 4.905 Pa on a wedge 1 mm high. At a point the height is zero and the difference is zero.',
+      'The weight arrow is drawn proportional to the square of the wedge size. The pressure arrows keep a readable length, so the weight disappears first. That is the volume-against-area argument, not a second formula. From 24 s each value is shown on its own wedge: 4905 Pa with the 1 m wedge, 4.905 Pa with the 1 mm wedge, and 0 Pa at a point. The wedge never shrinks below a readable size. The last part turns the lower angle from 20° to 70° with the three pressure arrows kept equal.',
+    ],
+  });
+})();
